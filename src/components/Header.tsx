@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { BookOpen, Clock, Database, Moon, RotateCcw, Sun, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, Clock, Database, Moon, RotateCcw, Search, Sun, Volume2, VolumeX } from 'lucide-react';
 import type { ActiveTab, ThemeMode } from '../types';
 
 interface HeaderProps {
@@ -13,6 +13,7 @@ interface HeaderProps {
   onChangeExamDate: (date: string) => void;
   wrongBookCount: number;
   dueReviewCount: number;
+  onOpenSearchModal: () => void;
   onOpenBackupModal: () => void;
 }
 
@@ -27,6 +28,7 @@ export const Header: React.FC<HeaderProps> = ({
   onChangeExamDate,
   wrongBookCount,
   dueReviewCount,
+  onOpenSearchModal,
   onOpenBackupModal,
 }) => {
   const [editingDate, setEditingDate] = useState(false);
@@ -143,8 +145,18 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </nav>
 
-        {/* Right: Backup, Sound, Theme */}
+        {/* Right: Search, Backup, Sound, Theme */}
         <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onOpenSearchModal}
+            aria-label="全局搜题"
+            title="全局搜题 (⌘K / Ctrl+K)"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            <Search className="h-4 w-4" />
+          </button>
+
           <button
             type="button"
             onClick={onOpenBackupModal}

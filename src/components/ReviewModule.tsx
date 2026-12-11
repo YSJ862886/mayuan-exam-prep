@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Brain, Play, Shuffle, Trash2 } from 'lucide-react';
-import type { BankMeta, ChapterMeta, Question, QuestionRecord } from '../types';
+import { Brain, Flame, Play, Shuffle, Trash2 } from 'lucide-react';
+import type { BankMeta, ChapterMeta, Question, QuestionRecord, SectionNote } from '../types';
 import { shuffleArray } from '../utils/examGenerator';
+import { computeWeakSections } from '../utils/questionUtils';
 import { isDueForEbbinghaus } from '../utils/storage';
 import { PracticeView } from './PracticeView';
 
@@ -9,8 +10,11 @@ interface ReviewModuleProps {
   banks: BankMeta[];
   chapters: ChapterMeta[];
   questions: Question[];
+  notesMap: Record<string, SectionNote>;
   records: Record<string, QuestionRecord>;
   soundEnabled: boolean;
+  autoAdvance: boolean;
+  onToggleAutoAdvance: () => void;
   onCelebrate: () => void;
   onRecordAnswer: (
     questionId: string,
@@ -59,8 +63,11 @@ const InkBrushEmpty: React.FC<{ message: string }> = ({ message }) => (
 export const ReviewModule: React.FC<ReviewModuleProps> = ({
   chapters,
   questions,
+  notesMap,
   records,
   soundEnabled,
+  autoAdvance,
+  onToggleAutoAdvance,
   onCelebrate,
   onRecordAnswer,
   onToggleBookmark,
@@ -86,6 +93,19 @@ export const ReviewModule: React.FC<ReviewModuleProps> = ({
       })
       .sort((a, b) => (records[b.id]?.wrongCount ?? 0) - (records[a.id]?.wrongCount ?? 0));
   }, [questions, records, chapterFilter]);
+
+  const redListQuestions = useMemo(
+    () =>
+      questions
+        .filter((q) => (records[q.id]?.wrongCount ?? 0) >= 2 && records[q.id]?.inWrongBook)
+        .sort((a, b) => (records[b.id]?.wrongCount ?? 0) - (records[a.id]?.wrongCount ?? 0)),
+    [questions, records],
+  );
+
+  const weakSections = useMemo(
+    () => computeWeakSections(chapters, questions, records).slice(0, 3),
+    [chapters, questions, records],
+  );
 
   const dueEbbinghaus = useMemo(() => {
     const now = Date.now();
@@ -115,9 +135,12 @@ export const ReviewModule: React.FC<ReviewModuleProps> = ({
           title={drillSession.title}
           questions={drillSession.questions}
           records={records}
+          notesMap={notesMap}
           source={drillSession.source}
           wrongBookMode={drillSession.wrongBookMode}
           soundEnabled={soundEnabled}
+          autoAdvance={autoAdvance}
+          onToggleAutoAdvance={onToggleAutoAdvance}
           onCelebrate={onCelebrate}
           onRecordAnswer={onRecordAnswer}
           onToggleBookmark={onToggleBookmark}
@@ -163,6 +186,60 @@ export const ReviewModule: React.FC<ReviewModuleProps> = ({
 
       {subTab === 'wrong' && (
         <div className="space-y-4">
+          {/* Compact Weak Section Diagnosis & Red-List Strip */}
+          {(weakSections.length > 0 || redListQuestions.length > 0) && (
+            <div className="card-elevated flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-[#FCFAF5] px-4 py-3 dark:bg-slate-900">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="font-serif-cn font-bold text-slate-700 dark:text-slate-200">
+                  薄弱诊断：
+                </span>
+                {weakSections.map((ws) => (
+                  <button
+                    key={ws.sectionId}
+                    type="button"
+                    onClick={() => {
+                      const pool = questions.filter(
+                        (q) =>
+                          q.sectionId === ws.sectionId &&
+                          (records[q.id]?.inWrongBook || records[q.id]?.lastResult !== 'correct'),
+                      );
+                      setDrillSession({
+                        title: `薄弱小节突击 · ${ws.sectionTitle}`,
+                        wrongBookMode: true,
+                        source: 'wrong_book',
+                        questions: pool.length > 0 ? pool : questions.filter((q) => q.sectionId === ws.sectionId),
+                      });
+                    }}
+                    className="rounded-full border border-amber-500/30 bg-amber-50/75 px-2.5 py-1 text-[11px] font-medium text-amber-950 transition hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-200"
+                  >
+                    {ws.chapterTitle}·{ws.sectionTitle.replace(/^第[一二三]节\s+/, '')}{' '}
+                    <strong className="text-cinnabar-600 dark:text-cinnabar-400">
+                      {ws.accuracy}%
+                    </strong>
+                  </button>
+                ))}
+              </div>
+
+              {redListQuestions.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDrillSession({
+                      title: '考前红榜突击（错 ≥ 2 次顽固题）',
+                      wrongBookMode: true,
+                      source: 'wrong_book',
+                      questions: [...redListQuestions],
+                    })
+                  }
+                  className="inline-flex items-center gap-1 rounded-full bg-cinnabar-500 px-3 py-1 text-[11px] font-bold text-white shadow-xs transition hover:bg-cinnabar-600"
+                >
+                  <Flame className="h-3 w-3 fill-current" />
+                  <span>考前红榜突击 ({redListQuestions.length})</span>
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="card-elevated flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-[#FCFAF5] p-4 dark:bg-slate-900">
             <select
               value={chapterFilter}

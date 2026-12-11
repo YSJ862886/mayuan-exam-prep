@@ -18,6 +18,9 @@ export const STORAGE_KEYS = {
   DAILY_STATS: 'mayuan_prep_v1_daily_stats',
   MASTERED_POINTS: 'mayuan_prep_v1_mastered_points',
   SOUND_ENABLED: 'mayuan_prep_v1_sound_enabled',
+  DEDUPE_ENABLED: 'mayuan_prep_v1_dedupe',
+  AUTO_ADVANCE: 'mayuan_prep_v1_auto_advance',
+  SECTION_CURSORS: 'mayuan_prep_v1_section_cursors',
 } as const;
 
 /**
@@ -493,4 +496,46 @@ export function saveSoundEnabled(enabled: boolean): void {
   } catch {
     // ignore
   }
+}
+
+export function loadDedupeEnabled(): boolean {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.DEDUPE_ENABLED);
+    if (raw === 'false') return false;
+  } catch {
+    // ignore
+  }
+  return true;
+}
+
+export function saveDedupeEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(STORAGE_KEYS.DEDUPE_ENABLED, enabled ? 'true' : 'false');
+  } catch {
+    // ignore
+  }
+}
+
+export function loadAutoAdvance(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.AUTO_ADVANCE) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function saveAutoAdvance(enabled: boolean): void {
+  try {
+    localStorage.setItem(STORAGE_KEYS.AUTO_ADVANCE, enabled ? 'true' : 'false');
+  } catch {
+    // ignore
+  }
+}
+
+export function loadSectionCursors(): Record<string, string> {
+  return safeReadJson<Record<string, string>>(STORAGE_KEYS.SECTION_CURSORS, {});
+}
+
+export function saveSectionCursors(cursors: Record<string, string>): void {
+  safeWriteJson(STORAGE_KEYS.SECTION_CURSORS, cursors);
 }

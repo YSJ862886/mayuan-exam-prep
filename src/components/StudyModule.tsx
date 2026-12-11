@@ -23,6 +23,10 @@ interface StudyModuleProps {
   banks: BankMeta[];
   activeBank: BankFilter;
   onChangeBank: (bank: BankFilter) => void;
+  dedupeEnabled: boolean;
+  onToggleDedupe: () => void;
+  rawAllCount: number;
+  dedupedAllCount: number;
   questions: Question[];
   allQuestions: Question[];
   notesMap: Record<string, SectionNote>;
@@ -30,6 +34,10 @@ interface StudyModuleProps {
   dailyStats: DailyStats;
   masteredPoints: Record<string, boolean>;
   soundEnabled: boolean;
+  autoAdvance: boolean;
+  onToggleAutoAdvance: () => void;
+  sectionCursors: Record<string, string>;
+  onUpdateSectionCursor: (sectionId: string, questionId: string) => void;
   onCycleDailyGoal: () => void;
   onToggleMasteredPoint: (pointId: string) => void;
   onCelebrate: () => void;
@@ -49,6 +57,10 @@ export const StudyModule: React.FC<StudyModuleProps> = ({
   banks,
   activeBank,
   onChangeBank,
+  dedupeEnabled,
+  onToggleDedupe,
+  rawAllCount,
+  dedupedAllCount,
   questions,
   allQuestions,
   notesMap,
@@ -56,6 +68,10 @@ export const StudyModule: React.FC<StudyModuleProps> = ({
   dailyStats,
   masteredPoints,
   soundEnabled,
+  autoAdvance,
+  onToggleAutoAdvance,
+  sectionCursors,
+  onUpdateSectionCursor,
   onCycleDailyGoal,
   onToggleMasteredPoint,
   onCelebrate,
@@ -134,6 +150,20 @@ export const StudyModule: React.FC<StudyModuleProps> = ({
     return shuffleOrder ? shuffleArray(list) : list;
   }, [sectionQuestions, filterMode, shuffleOrder, records]);
 
+  // Resume cursor: only in ordered 'all' mode
+  const initialQuestionId = useMemo(() => {
+    if (filterMode !== 'all' || shuffleOrder || practiceQuestions.length === 0) return undefined;
+    const savedId = sectionCursors[currentInfo.section.id];
+    if (savedId) {
+      const match = practiceQuestions.find((q) => q.id === savedId);
+      if (match && (!records[match.id] || records[match.id].attempts === 0)) {
+        return match.id;
+      }
+    }
+    const firstUnattempted = practiceQuestions.find((q) => !records[q.id] || records[q.id].attempts === 0);
+    return firstUnattempted?.id;
+  }, [filterMode, shuffleOrder, practiceQuestions, sectionCursors, currentInfo.section.id, records]);
+
   const handleSelectSection = (secId: string) => {
     onSelectSection(secId);
     setSprintQuestions(null);
@@ -156,7 +186,6 @@ export const StudyModule: React.FC<StudyModuleProps> = ({
       }
     };
 
-    // Priority: 1) Due Ebbinghaus -> 2) Wrong book -> 3) Unanswered 1jikao -> 4) Any unattempted -> 5) Random fallback
     addFrom(shuffleArray(allQuestions.filter((q) => isDueForEbbinghaus(records[q.id], now))));
     addFrom(shuffleArray(allQuestions.filter((q) => records[q.id]?.inWrongBook)));
     addFrom(
@@ -198,8 +227,11 @@ export const StudyModule: React.FC<StudyModuleProps> = ({
             title="3 分钟智能快刷（精选 10 题）"
             questions={sprintQuestions}
             records={records}
+            notesMap={notesMap}
             source="practice"
             soundEnabled={soundEnabled}
+            autoAdvance={autoAdvance}
+            onToggleAutoAdvance={onToggleAutoAdvance}
             onCelebrate={onCelebrate}
             onRecordAnswer={onRecordAnswer}
             onToggleBookmark={onToggleBookmark}
@@ -214,12 +246,12 @@ export const StudyModule: React.FC<StudyModuleProps> = ({
             <button
               type="button"
               onClick={() => setMobileTreeOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
             >
               <Menu className="h-4 w-4" />
               <span>目录</span>
             </button>
-            <span className="truncate pl-3 text-xs text-stone-500 dark:text-slate-400">
+            <span className="truncate pl-3 text-xs text-slate-500 dark:text-slate-400">
               {currentInfo.chapter.title} · {currentInfo.section.title}
             </span>
           </div>
@@ -231,13 +263,13 @@ export const StudyModule: React.FC<StudyModuleProps> = ({
                 className="fixed inset-0 bg-black/40 backdrop-blur-xs"
                 onClick={() => setMobileTreeOpen(false)}
               />
-              <div className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col bg-[#f8f6f1] p-3 dark:bg-[#121518]">
+              <div className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col bg-[#F4EEE2] p-3 dark:bg-[#12100E]">
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="text-sm font-bold">选择章节</span>
+                  <span className="font-serif-cn text-sm font-bold">选择章节</span>
                   <button
                     type="button"
                     onClick={() => setMobileTreeOpen(false)}
-                    className="rounded-lg p-1 text-stone-500 hover:bg-stone-200 dark:text-slate-400"
+                    className="rounded-lg p-1 text-slate-500 hover:bg-slate-200 dark:text-slate-400"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -248,6 +280,10 @@ export const StudyModule: React.FC<StudyModuleProps> = ({
                     banks={banks}
                     activeBank={activeBank}
                     onChangeBank={onChangeBank}
+                    dedupeEnabled={dedupeEnabled}
+                    onToggleDedupe={onToggleDedupe}
+                    rawAllCount={rawAllCount}
+                    dedupedAllCount={dedupedAllCount}
                     questionsBySection={questionsBySection}
                     records={records}
                     selectedSectionId={currentInfo.section.id}
@@ -266,6 +302,10 @@ export const StudyModule: React.FC<StudyModuleProps> = ({
                 banks={banks}
                 activeBank={activeBank}
                 onChangeBank={onChangeBank}
+                dedupeEnabled={dedupeEnabled}
+                onToggleDedupe={onToggleDedupe}
+                rawAllCount={rawAllCount}
+                dedupedAllCount={dedupedAllCount}
                 questionsBySection={questionsBySection}
                 records={records}
                 selectedSectionId={currentInfo.section.id}
@@ -276,14 +316,14 @@ export const StudyModule: React.FC<StudyModuleProps> = ({
             {/* Main Focus Area: 1 Mode at a Time */}
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex rounded-xl bg-stone-200/60 p-1 dark:bg-slate-800/80">
+                <div className="inline-flex rounded-xl border border-amber-500/20 bg-slate-200/60 p-1 dark:bg-slate-800/80">
                   <button
                     type="button"
                     onClick={() => setViewMode('notes')}
                     className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all duration-200 ${
                       viewMode === 'notes'
-                        ? 'bg-white text-stone-900 shadow-xs dark:bg-slate-700 dark:text-slate-100'
-                        : 'text-stone-600 hover:text-stone-900 dark:text-slate-400'
+                        ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-slate-100'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
                     }`}
                   >
                     背诵要点
@@ -294,8 +334,8 @@ export const StudyModule: React.FC<StudyModuleProps> = ({
                     onClick={() => setViewMode('practice')}
                     className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all duration-200 disabled:opacity-40 ${
                       viewMode === 'practice'
-                        ? 'bg-white text-stone-900 shadow-xs dark:bg-slate-700 dark:text-slate-100'
-                        : 'text-stone-600 hover:text-stone-900 dark:text-slate-400'
+                        ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-slate-100'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
                     }`}
                   >
                     刷题练习 ({sectionQuestions.length})
@@ -312,7 +352,7 @@ export const StudyModule: React.FC<StudyModuleProps> = ({
                         className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
                           filterMode === chip.id
                             ? 'bg-amber-600 text-white dark:bg-amber-500 dark:text-slate-950'
-                            : 'bg-white text-stone-600 hover:bg-stone-100 dark:bg-slate-800 dark:text-slate-300'
+                            : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300'
                         }`}
                       >
                         {chip.label} {chip.count}
@@ -324,7 +364,7 @@ export const StudyModule: React.FC<StudyModuleProps> = ({
                       className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
                         shuffleOrder
                           ? 'bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200'
-                          : 'bg-white text-stone-600 hover:bg-stone-100 dark:bg-slate-800 dark:text-slate-300'
+                          : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300'
                       }`}
                     >
                       <Shuffle className="h-3 w-3" />
@@ -353,9 +393,14 @@ export const StudyModule: React.FC<StudyModuleProps> = ({
                   title={`${currentInfo.chapter.title} · ${currentInfo.section.title}`}
                   questions={practiceQuestions}
                   records={records}
+                  notesMap={notesMap}
                   source="practice"
                   wrongBookMode={filterMode === 'wrong'}
                   soundEnabled={soundEnabled}
+                  autoAdvance={autoAdvance}
+                  onToggleAutoAdvance={onToggleAutoAdvance}
+                  initialQuestionId={initialQuestionId}
+                  onIndexChange={(qid) => onUpdateSectionCursor(currentInfo.section.id, qid)}
                   onCelebrate={onCelebrate}
                   onNextSection={
                     nextSectionItem

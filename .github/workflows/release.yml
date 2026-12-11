@@ -1,0 +1,46 @@
+name: Build & Release OS Packages
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release tag version (e.g. v1.1.0)'
+        required: true
+        default: 'v1.1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Package OS-specific archives
+        env:
+          REL_VERSION: ${{ github.event.inputs.version || github.ref_name }}
+        run: python3 scripts/package_release.py --dist-dir dist --out-dir release-out --version "$REL_VERSION"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.version || github.ref_name }}
+          name: "马原备考通 ${{ github.event.inputs.version || github.ref_name }} · 东方墨韵正式版"
+          generate_release_notes: true
+          files: release-out/*

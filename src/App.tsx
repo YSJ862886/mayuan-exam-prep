@@ -5,36 +5,44 @@ import type {
   BackupPayload,
   BankFilter,
   MockExamRecord,
+  Question,
   QuestionBank,
   QuestionRecord,
   SectionNote,
   ThemeMode,
 } from './types';
 import { fetchExternalNotes, getBundledNotes } from './utils/notesLoader';
+import { dedupeStudyQuestions } from './utils/questionUtils';
 import { playMilestoneSound, playSoftClick } from './utils/sound';
 import {
   type DailyStats,
   applyAnswerRecord,
   isDueForEbbinghaus,
   loadActiveBank,
+  loadAutoAdvance,
   loadCustomNotes,
   loadDailyStats,
+  loadDedupeEnabled,
   loadExamDate,
   loadExamHistory,
   loadLastSection,
   loadMasteredPoints,
   loadRecords,
+  loadSectionCursors,
   loadSoundEnabled,
   loadTheme,
   recordDailyActivity,
   saveActiveBank,
+  saveAutoAdvance,
   saveCustomNotes,
   saveDailyStats,
+  saveDedupeEnabled,
   saveExamDate,
   saveExamHistory,
   saveLastSection,
   saveMasteredPoints,
   saveRecords,
+  saveSectionCursors,
   saveSoundEnabled,
   saveTheme,
   toggleBookmarkRecord,
@@ -43,14 +51,39 @@ import { BackupModal } from './components/BackupModal';
 import { ConfettiBurst } from './components/ConfettiBurst';
 import { Header } from './components/Header';
 import { MockExamModule } from './components/MockExamModule';
+import { PracticeView } from './components/PracticeView';
 import { ReviewModule } from './components/ReviewModule';
+import { SearchModal } from './components/SearchModal';
 import { SplashScreen } from './components/SplashScreen';
 import { StudyModule } from './components/StudyModule';
 
 const questionBank = bundledQuestionsRaw as QuestionBank;
 const GOAL_CYCLE = [20, 30, 50, 80] as const;
 
+function getQueryParam(key: string): string | null {
+  try {
+    return new URLSearchParams(window.location.search).get(key);
+  } catch {
+    return null;
+  }
+}
+
+function getInitialTab(): ActiveTab {
+  const param = getQueryParam('tab');
+  if (param === 'study' || param === 'mock' || param === 'review') return param;
+  return 'study';
+}
+
+function getInitialTheme(): ThemeMode {
+  const param = getQueryParam('theme');
+  if (param === 'light' || param === 'dark') return param;
+  return loadTheme();
+}
+
 function shouldShowSplashOnBoot(): boolean {
+  const param = getQueryParam('splash');
+  if (param === '0') return false;
+  if (param === '1') return true;
   try {
     return sessionStorage.getItem('mayuan_splash_seen') !== '1';
   } catch {
@@ -60,9 +93,11 @@ function shouldShowSplashOnBoot(): boolean {
 
 export default function App() {
   const [showSplash, setShowSplash] = useState<boolean>(() => shouldShowSplashOnBoot());
-  const [activeTab, setActiveTab] = useState<ActiveTab>('study');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => getInitialTab());
   const [activeBank, setActiveBank] = useState<BankFilter>(() => loadActiveBank('all'));
-  const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
+  const [dedupeEnabled, setDedupeEnabled] = useState<boolean>(() => loadDedupeEnabled());
+  const [autoAdvance, setAutoAdvance] = useState<boolean>(() => loadAutoAdvance());
+  const [theme, setTheme] = useState<ThemeMode>(() => getInitialTheme());
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => loadSoundEnabled());
   const [examDate, setExamDate] = useState<string>(() => loadExamDate());
   const [selectedSectionId, setSelectedSectionId] = useState<string>(() =>
@@ -80,12 +115,19 @@ export default function App() {
   const [masteredPoints, setMasteredPoints] = useState<Record<string, boolean>>(() =>
     loadMasteredPoints(),
   );
+  const [sectionCursors, setSectionCursors] = useState<Record<string, string>>(() =>
+    loadSectionCursors(),
+  );
 
   const [examHistory, setExamHistory] = useState<MockExamRecord[]>(() => loadExamHistory());
   const [baseNotes, setBaseNotes] = useState<Record<string, SectionNote>>(() => getBundledNotes());
   const [customNotes, setCustomNotes] = useState<Record<string, SectionNote>>(() => loadCustomNotes());
 
   const [backupModalOpen, setBackupModalOpen] = useState(false);
+  const [searchModalOpen, setSearchModalOpen] = useState(false);
+  const [searchDrill, setSearchDrill] = useState<{ title: string; questions: Question[] } | null>(
+    null,
+  );
   const [confettiTrigger, setConfettiTrigger] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -103,6 +145,18 @@ export default function App() {
     fetchExternalNotes().then((ext) => {
       if (ext) setBaseNotes(ext);
     });
+  }, []);
+
+  // Global Cmd+K / Ctrl+K shortcut for search modal
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchModalOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
   const daysLeft = useMemo(() => {
@@ -130,14 +184,47 @@ export default function App() {
     [baseNotes, customNotes],
   );
 
+  const dedupedAllQuestions = useMemo(
+    () => dedupeStudyQuestions(questionBank.questions),
+    [],
+  );
+
   const studyQuestions = useMemo(() => {
-    if (activeBank === 'all') return questionBank.questions;
+    if (activeBank === 'all') {
+      return dedupeEnabled ? dedupedAllQuestions : questionBank.questions;
+    }
     return questionBank.questions.filter((q) => q.bankId === activeBank);
-  }, [activeBank]);
+  }, [activeBank, dedupeEnabled, dedupedAllQuestions]);
 
   const handleChangeBank = useCallback((bank: BankFilter) => {
     setActiveBank(bank);
     saveActiveBank(bank);
+  }, []);
+
+  const handleToggleDedupe = useCallback(() => {
+    setDedupeEnabled((prev) => {
+      const next = !prev;
+      saveDedupeEnabled(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleAutoAdvance = useCallback(() => {
+    setAutoAdvance((prev) => {
+      const next = !prev;
+      saveAutoAdvance(next);
+      notify(next ? '已开启单选/判断答对自动切下一题' : '已关闭自动连刷');
+      return next;
+    });
+  }, [notify]);
+
+  const handleUpdateSectionCursor = useCallback((sectionId: string, questionId: string) => {
+    setSectionCursors((prev) => {
+      if (prev[sectionId] === questionId) return prev;
+      const next = { ...prev, [sectionId]: questionId };
+      saveSectionCursors(next);
+      return next;
+    });
   }, []);
 
   const handleSelectSection = useCallback((sectionId: string) => {
@@ -336,7 +423,10 @@ export default function App() {
       <div className={`transition-opacity duration-500 ${showSplash ? 'opacity-95' : 'opacity-100'}`}>
         <Header
           activeTab={activeTab}
-          onTabChange={setActiveTab}
+          onTabChange={(tab) => {
+            setSearchDrill(null);
+            setActiveTab(tab);
+          }}
           theme={theme}
           onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
           soundEnabled={soundEnabled}
@@ -348,61 +438,100 @@ export default function App() {
           }}
           wrongBookCount={wrongBookCount}
           dueReviewCount={dueReviewCount}
+          onOpenSearchModal={() => setSearchModalOpen(true)}
           onOpenBackupModal={() => setBackupModalOpen(true)}
         />
 
         <main className="pb-12">
-          <div key={activeTab} className="animate-page-in">
-            {activeTab === 'study' && (
-              <StudyModule
-                chapters={questionBank.chapters}
-                banks={questionBank.banks}
-                activeBank={activeBank}
-                onChangeBank={handleChangeBank}
-                questions={studyQuestions}
-                allQuestions={questionBank.questions}
+          {searchDrill ? (
+            <div className="animate-page-in mx-auto max-w-3xl px-4 py-6 sm:px-6">
+              <PracticeView
+                title={searchDrill.title}
+                questions={searchDrill.questions}
+                records={records}
                 notesMap={mergedNotes}
-                records={records}
-                dailyStats={dailyStats}
-                masteredPoints={masteredPoints}
+                source="practice"
                 soundEnabled={soundEnabled}
-                onCycleDailyGoal={handleCycleDailyGoal}
-                onToggleMasteredPoint={handleToggleMasteredPoint}
-                onCelebrate={triggerCelebrate}
-                selectedSectionId={selectedSectionId}
-                onSelectSection={handleSelectSection}
-                onRecordAnswer={handleRecordAnswer}
-                onToggleBookmark={handleToggleBookmark}
-              />
-            )}
-
-            {activeTab === 'mock' && (
-              <MockExamModule
-                chapters={questionBank.chapters}
-                questions={questionBank.questions}
-                examHistory={examHistory}
-                soundEnabled={soundEnabled}
-                onCelebrate={triggerCelebrate}
-                onFinishExam={handleFinishExam}
-              />
-            )}
-
-            {activeTab === 'review' && (
-              <ReviewModule
-                banks={questionBank.banks}
-                chapters={questionBank.chapters}
-                questions={questionBank.questions}
-                records={records}
-                soundEnabled={soundEnabled}
+                autoAdvance={autoAdvance}
+                onToggleAutoAdvance={handleToggleAutoAdvance}
                 onCelebrate={triggerCelebrate}
                 onRecordAnswer={handleRecordAnswer}
                 onToggleBookmark={handleToggleBookmark}
-                onRemoveFromWrongBook={handleRemoveFromWrongBook}
+                exitLabel="结束搜题专练"
+                onExit={() => setSearchDrill(null)}
               />
-            )}
-          </div>
+            </div>
+          ) : (
+            <div key={activeTab} className="animate-page-in">
+              {activeTab === 'study' && (
+                <StudyModule
+                  chapters={questionBank.chapters}
+                  banks={questionBank.banks}
+                  activeBank={activeBank}
+                  onChangeBank={handleChangeBank}
+                  dedupeEnabled={dedupeEnabled}
+                  onToggleDedupe={handleToggleDedupe}
+                  rawAllCount={questionBank.questions.length}
+                  dedupedAllCount={dedupedAllQuestions.length}
+                  questions={studyQuestions}
+                  allQuestions={dedupedAllQuestions}
+                  notesMap={mergedNotes}
+                  records={records}
+                  dailyStats={dailyStats}
+                  masteredPoints={masteredPoints}
+                  soundEnabled={soundEnabled}
+                  autoAdvance={autoAdvance}
+                  onToggleAutoAdvance={handleToggleAutoAdvance}
+                  sectionCursors={sectionCursors}
+                  onUpdateSectionCursor={handleUpdateSectionCursor}
+                  onCycleDailyGoal={handleCycleDailyGoal}
+                  onToggleMasteredPoint={handleToggleMasteredPoint}
+                  onCelebrate={triggerCelebrate}
+                  selectedSectionId={selectedSectionId}
+                  onSelectSection={handleSelectSection}
+                  onRecordAnswer={handleRecordAnswer}
+                  onToggleBookmark={handleToggleBookmark}
+                />
+              )}
+
+              {activeTab === 'mock' && (
+                <MockExamModule
+                  chapters={questionBank.chapters}
+                  questions={questionBank.questions}
+                  examHistory={examHistory}
+                  soundEnabled={soundEnabled}
+                  onCelebrate={triggerCelebrate}
+                  onFinishExam={handleFinishExam}
+                />
+              )}
+
+              {activeTab === 'review' && (
+                <ReviewModule
+                  banks={questionBank.banks}
+                  chapters={questionBank.chapters}
+                  questions={questionBank.questions}
+                  notesMap={mergedNotes}
+                  records={records}
+                  soundEnabled={soundEnabled}
+                  autoAdvance={autoAdvance}
+                  onToggleAutoAdvance={handleToggleAutoAdvance}
+                  onCelebrate={triggerCelebrate}
+                  onRecordAnswer={handleRecordAnswer}
+                  onToggleBookmark={handleToggleBookmark}
+                  onRemoveFromWrongBook={handleRemoveFromWrongBook}
+                />
+              )}
+            </div>
+          )}
         </main>
       </div>
+
+      <SearchModal
+        open={searchModalOpen}
+        questions={dedupedAllQuestions}
+        onClose={() => setSearchModalOpen(false)}
+        onStartDrill={(title, qs) => setSearchDrill({ title, questions: qs })}
+      />
 
       <BackupModal
         open={backupModalOpen}

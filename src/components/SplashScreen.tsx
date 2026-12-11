@@ -96,25 +96,27 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
       }}
     >
       {/* 1. Ambient SVG ink wash blot spreading behind center */}
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 420 420"
-        className="ink-spread pointer-events-none absolute h-[420px] w-[420px] opacity-[0.07] sm:h-[520px] sm:w-[520px] dark:opacity-[0.12]"
-      >
-        <defs>
-          <filter id="splash-ink-blot" x="-20%" y="-20%" width="140%" height="140%">
-            <feTurbulence type="fractalNoise" baseFrequency="0.022" numOctaves="4" result="noise" />
-            <feDisplacementMap in="SourceGraphic" in2="noise" scale="28" />
-          </filter>
-        </defs>
-        <circle
-          cx="210"
-          cy="210"
-          r="150"
-          fill="currentColor"
-          filter="url(#splash-ink-blot)"
-        />
-      </svg>
+      <div className="ink-spread pointer-events-none absolute flex items-center justify-center">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 420 420"
+          className="h-[420px] w-[420px] opacity-[0.065] sm:h-[520px] sm:w-[520px] dark:opacity-[0.14]"
+        >
+          <defs>
+            <filter id="splash-ink-blot" x="-20%" y="-20%" width="140%" height="140%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.022" numOctaves="4" result="noise" />
+              <feDisplacementMap in="SourceGraphic" in2="noise" scale="28" />
+            </filter>
+          </defs>
+          <circle
+            cx="210"
+            cy="210"
+            r="150"
+            fill="currentColor"
+            filter="url(#splash-ink-blot)"
+          />
+        </svg>
+      </div>
 
       {/* Center Ceremony Stack */}
       <div className="relative z-10 flex max-w-xl flex-col items-center text-center">
