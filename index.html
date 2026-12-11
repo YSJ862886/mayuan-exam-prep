@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#F4EEE2" />
+    <title>马原备考通 ·《马克思主义基本原理》机考离线刷题系统</title>
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('mayuan_prep_v1_theme');
+          if (t === 'dark' || (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark');
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', '#12100E');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body
+    style="background:#F4EEE2"
+    class="antialiased selection:bg-amber-200/70 selection:text-stone-900 dark:selection:bg-amber-500/30 dark:selection:text-amber-100"
+  >
+    <script>
+      if (document.documentElement.classList.contains('dark')) {
+        document.body.style.background = '#12100E';
+      }
+    </script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
