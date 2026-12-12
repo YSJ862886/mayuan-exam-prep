@@ -1,5 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { BookOpen, Clock, Database, Moon, RotateCcw, Search, Sun, Volume2, VolumeX } from 'lucide-react';
+import {
+  BookOpen,
+  Clock,
+  Database,
+  Moon,
+  RotateCcw,
+  Search,
+  Sun,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import type { ActiveTab, ThemeMode } from '../types';
 
 interface HeaderProps {

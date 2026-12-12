@@ -16,6 +16,7 @@ import { dedupeStudyQuestions } from './utils/questionUtils';
 import { playMilestoneSound, playSoftClick } from './utils/sound';
 import {
   type DailyStats,
+  STORAGE_KEYS,
   applyAnswerRecord,
   isDueForEbbinghaus,
   loadActiveBank,
@@ -31,6 +32,7 @@ import {
   loadSectionCursors,
   loadSoundEnabled,
   loadTheme,
+  onStorageError,
   recordDailyActivity,
   saveActiveBank,
   saveAutoAdvance,
@@ -106,11 +108,23 @@ export default function App() {
 
   const [records, setRecords] = useState<Record<string, QuestionRecord>>(() => loadRecords());
   const recordsRef = useRef(records);
-  recordsRef.current = records;
 
   const [dailyStats, setDailyStats] = useState<DailyStats>(() => loadDailyStats());
   const dailyStatsRef = useRef(dailyStats);
-  dailyStatsRef.current = dailyStats;
+
+  useEffect(() => {
+    recordsRef.current = records;
+  }, [records]);
+
+  useEffect(() => {
+    dailyStatsRef.current = dailyStats;
+  }, [dailyStats]);
+
+  const [nowTs, setNowTs] = useState<number>(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTs(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const [masteredPoints, setMasteredPoints] = useState<Record<string, boolean>>(() =>
     loadMasteredPoints(),
@@ -121,7 +135,9 @@ export default function App() {
 
   const [examHistory, setExamHistory] = useState<MockExamRecord[]>(() => loadExamHistory());
   const [baseNotes, setBaseNotes] = useState<Record<string, SectionNote>>(() => getBundledNotes());
-  const [customNotes, setCustomNotes] = useState<Record<string, SectionNote>>(() => loadCustomNotes());
+  const [customNotes, setCustomNotes] = useState<Record<string, SectionNote>>(() =>
+    loadCustomNotes(),
+  );
 
   const [backupModalOpen, setBackupModalOpen] = useState(false);
   const [searchModalOpen, setSearchModalOpen] = useState(false);
@@ -175,19 +191,79 @@ export default function App() {
     }, 3200);
   }, []);
 
+  // Warn user (throttled) if localStorage fails (quota exceeded / restricted mode)
+  const lastStorageWarnRef = useRef(0);
+  useEffect(() => {
+    return onStorageError(({ reason }) => {
+      const now = Date.now();
+      if (now - lastStorageWarnRef.current < 10000) return;
+      lastStorageWarnRef.current = now;
+      notify(
+        reason === 'quota'
+          ? '⚠️ 浏览器本地存储空间已满，本次进度未保存，建议立即导出 JSON 备份'
+          : '⚠️ 浏览器限制写入本地存储（如无痕模式），建议随时导出 JSON 备份',
+      );
+    });
+  }, [notify]);
+
+  // Cross-tab state sync via storage event
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (!e.key) return;
+      switch (e.key) {
+        case STORAGE_KEYS.RECORDS: {
+          const next = loadRecords();
+          recordsRef.current = next;
+          setRecords(next);
+          setNowTs(Date.now());
+          break;
+        }
+        case STORAGE_KEYS.EXAM_HISTORY:
+          setExamHistory(loadExamHistory());
+          break;
+        case STORAGE_KEYS.CUSTOM_NOTES:
+          setCustomNotes(loadCustomNotes());
+          break;
+        case STORAGE_KEYS.THEME:
+          setTheme(loadTheme());
+          break;
+        case STORAGE_KEYS.EXAM_DATE:
+          setExamDate(loadExamDate());
+          break;
+        case STORAGE_KEYS.DAILY_STATS: {
+          const nextStats = loadDailyStats();
+          dailyStatsRef.current = nextStats;
+          setDailyStats(nextStats);
+          break;
+        }
+        case STORAGE_KEYS.MASTERED_POINTS:
+          setMasteredPoints(loadMasteredPoints());
+          break;
+        case STORAGE_KEYS.SOUND_ENABLED:
+          setSoundEnabled(loadSoundEnabled());
+          break;
+        case STORAGE_KEYS.DEDUPE_ENABLED:
+          setDedupeEnabled(loadDedupeEnabled());
+          break;
+        case STORAGE_KEYS.AUTO_ADVANCE:
+          setAutoAdvance(loadAutoAdvance());
+          break;
+        case STORAGE_KEYS.SECTION_CURSORS:
+          setSectionCursors(loadSectionCursors());
+          break;
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
   const triggerCelebrate = useCallback(() => {
     setConfettiTrigger((n) => n + 1);
   }, []);
 
-  const mergedNotes = useMemo(
-    () => ({ ...baseNotes, ...customNotes }),
-    [baseNotes, customNotes],
-  );
+  const mergedNotes = useMemo(() => ({ ...baseNotes, ...customNotes }), [baseNotes, customNotes]);
 
-  const dedupedAllQuestions = useMemo(
-    () => dedupeStudyQuestions(questionBank.questions),
-    [],
-  );
+  const dedupedAllQuestions = useMemo(() => dedupeStudyQuestions(questionBank.questions), []);
 
   const studyQuestions = useMemo(() => {
     if (activeBank === 'all') {
@@ -273,6 +349,7 @@ export default function App() {
       dailyStatsRef.current = daily.nextStats;
       setDailyStats(daily.nextStats);
       saveDailyStats(daily.nextStats);
+      setNowTs(Date.now());
 
       if (daily.justReachedDailyGoal) {
         triggerCelebrate();
@@ -321,12 +398,7 @@ export default function App() {
     let next = recordsRef.current;
     let dStats = dailyStatsRef.current;
     for (const item of examRecord.items) {
-      const outcome = applyAnswerRecord(
-        next,
-        item.questionId,
-        item.isCorrect,
-        item.timeSpentSec,
-      );
+      const outcome = applyAnswerRecord(next, item.questionId, item.isCorrect, item.timeSpentSec);
       next = outcome.nextRecords;
       dStats = recordDailyActivity(dStats, item.isCorrect, 0).nextStats;
     }
@@ -337,6 +409,7 @@ export default function App() {
     dailyStatsRef.current = dStats;
     setDailyStats(dStats);
     saveDailyStats(dStats);
+    setNowTs(Date.now());
   }, []);
 
   const handleRestoreBackup = useCallback((payload: BackupPayload) => {
@@ -349,6 +422,7 @@ export default function App() {
     saveCustomNotes(payload.customNotes);
     setExamDate(payload.examDate);
     saveExamDate(payload.examDate);
+    setNowTs(Date.now());
   }, []);
 
   const handleSaveCustomSectionNote = useCallback((sectionId: string, note: SectionNote) => {
@@ -378,20 +452,20 @@ export default function App() {
     saveRecords({});
     setExamHistory([]);
     saveExamHistory([]);
+    setNowTs(Date.now());
   }, []);
 
   const { wrongBookCount, dueReviewCount } = useMemo(() => {
-    const now = Date.now();
     let wrong = 0;
     let due = 0;
     for (const q of questionBank.questions) {
       const r = records[q.id];
       if (!r) continue;
       if (r.inWrongBook) wrong += 1;
-      if (isDueForEbbinghaus(r, now)) due += 1;
+      if (isDueForEbbinghaus(r, nowTs)) due += 1;
     }
     return { wrongBookCount: wrong, dueReviewCount: due };
-  }, [records]);
+  }, [records, nowTs]);
 
   return (
     <div className="relative min-h-screen text-slate-900 transition-colors dark:text-slate-100">
@@ -420,7 +494,9 @@ export default function App() {
         />
       )}
 
-      <div className={`transition-opacity duration-500 ${showSplash ? 'opacity-95' : 'opacity-100'}`}>
+      <div
+        className={`transition-opacity duration-500 ${showSplash ? 'opacity-95' : 'opacity-100'}`}
+      >
         <Header
           activeTab={activeTab}
           onTabChange={(tab) => {

@@ -8,11 +8,7 @@ interface SplashScreenProps {
 
 const TITLE_CHARS = Array.from('马克思主义基本原理');
 
-export const SplashScreen: React.FC<SplashScreenProps> = ({
-  daysLeft,
-  streakDays,
-  onFinish,
-}) => {
+export const SplashScreen: React.FC<SplashScreenProps> = ({ daysLeft, streakDays, onFinish }) => {
   const [exiting, setExiting] = useState(false);
   const finishedRef = useRef(false);
   const exitTimerRef = useRef<number | null>(null);
@@ -92,7 +88,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
       }`}
       style={{
         backgroundImage:
-          'url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'160\' height=\'160\' viewBox=\'0 0 160 160\'%3E%3Cfilter id=\'n\'%3E%3CfeTurbulence type=\'fractalNoise\' baseFrequency=\'0.85\' numOctaves=\'3\' stitchTiles=\'stitch\'/%3E%3C/filter%3E%3Crect width=\'160\' height=\'160\' filter=\'url(%23n)\' opacity=\'0.05\'/%3E%3C/svg%3E")',
+          "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E\")",
       }}
     >
       {/* 1. Ambient SVG ink wash blot spreading behind center */}
@@ -104,17 +100,16 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         >
           <defs>
             <filter id="splash-ink-blot" x="-20%" y="-20%" width="140%" height="140%">
-              <feTurbulence type="fractalNoise" baseFrequency="0.022" numOctaves="4" result="noise" />
+              <feTurbulence
+                type="fractalNoise"
+                baseFrequency="0.022"
+                numOctaves="4"
+                result="noise"
+              />
               <feDisplacementMap in="SourceGraphic" in2="noise" scale="28" />
             </filter>
           </defs>
-          <circle
-            cx="210"
-            cy="210"
-            r="150"
-            fill="currentColor"
-            filter="url(#splash-ink-blot)"
-          />
+          <circle cx="210" cy="210" r="150" fill="currentColor" filter="url(#splash-ink-blot)" />
         </svg>
       </div>
 
@@ -161,10 +156,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         </p>
 
         <div className="mt-5 w-52 overflow-hidden sm:w-64">
-          <div
-            className="hairline-gold line-draw"
-            style={{ animationDelay: '1450ms' }}
-          />
+          <div className="hairline-gold line-draw" style={{ animationDelay: '1450ms' }} />
         </div>
 
         {/* 5. Marx Quote & Personalized Status */}

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Play, Search, X } from 'lucide-react';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import type { Question } from '../types';
 import { searchQuestions } from '../utils/questionUtils';
 
@@ -10,35 +11,23 @@ interface SearchModalProps {
   onStartDrill: (title: string, questions: Question[]) => void;
 }
 
-export const SearchModal: React.FC<SearchModalProps> = ({
-  open,
+const SearchModalInner: React.FC<Omit<SearchModalProps, 'open'>> = ({
   questions,
   onClose,
   onStartDrill,
 }) => {
   const [keyword, setKeyword] = useState('');
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
-    if (open) {
-      setTimeout(() => inputRef.current?.focus(), 40);
-    } else {
-      setKeyword('');
-    }
-  }, [open]);
+  useFocusTrap(true, dialogRef, onClose);
 
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+    const id = window.setTimeout(() => inputRef.current?.focus(), 30);
+    return () => window.clearTimeout(id);
+  }, []);
 
   const matches = useMemo(() => searchQuestions(questions, keyword, 60), [questions, keyword]);
-
-  if (!open) return null;
 
   return (
     <div
@@ -46,8 +35,13 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="全局搜题"
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="card-elevated animate-enter flex max-h-[75vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border bg-[#FCFAF5] shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+        className="card-elevated animate-enter flex max-h-[75vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border bg-[#FCFAF5] shadow-2xl outline-none dark:border-slate-700 dark:bg-slate-900"
       >
         {/* Search Input */}
         <div className="flex items-center gap-3 px-4 py-3.5">
@@ -72,6 +66,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label="关闭搜索弹窗"
             className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <X className="h-4 w-4" />
@@ -136,9 +131,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                     <span className="rounded bg-amber-100/80 px-1.5 py-0.2 font-semibold text-amber-900 dark:bg-amber-500/20 dark:text-amber-200">
                       {q.type === 'judge' ? '判断' : q.type === 'single' ? '单选' : '多选'}
                     </span>
-                    <span>
-                      {q.mergedBankNames ? q.mergedBankNames.join(' · ') : q.bankName}
-                    </span>
+                    <span>{q.mergedBankNames ? q.mergedBankNames.join(' · ') : q.bankName}</span>
                     <span>· {q.chapterTitle}</span>
                     <span className="ml-auto font-semibold text-emerald-700 dark:text-emerald-400">
                       答案 {q.answerStr}
@@ -155,4 +148,14 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       </div>
     </div>
   );
+};
+
+export const SearchModal: React.FC<SearchModalProps> = ({
+  open,
+  questions,
+  onClose,
+  onStartDrill,
+}) => {
+  if (!open) return null;
+  return <SearchModalInner questions={questions} onClose={onClose} onStartDrill={onStartDrill} />;
 };

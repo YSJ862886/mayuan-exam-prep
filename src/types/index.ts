@@ -102,13 +102,7 @@ export interface KnowledgeNotesFile {
 }
 
 export type AnswerSource =
-  | 'practice'
-  | 'exam'
-  | 'wrong_book'
-  | 'ebbinghaus'
-  | 'multi_drill'
-  | 'judge_drill'
-  | 'bookmark';
+  'practice' | 'exam' | 'wrong_book' | 'ebbinghaus' | 'multi_drill' | 'judge_drill' | 'bookmark';
 
 export interface QuestionRecord {
   questionId: string;

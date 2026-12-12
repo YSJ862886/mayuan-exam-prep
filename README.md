@@ -11,16 +11,16 @@
 
 ---
 
-## 📥 离线包直接下载（按操作系统，v1.1.0）
+## 📥 离线包直接下载（按操作系统，v1.2.0）
 
-前往 [GitHub Releases v1.1.0](https://github.com/YSJ862886/mayuan-exam-prep/releases/tag/v1.1.0) 或点击下方对应系统的直链下载离线包（解压即用，**无需安装 Node.js 或任何依赖**）：
+前往 [GitHub Releases v1.2.0](https://github.com/YSJ862886/mayuan-exam-prep/releases/tag/v1.2.0) 或点击下方对应系统的直链下载离线包（解压即用，**无需安装 Node.js 或任何依赖**）：
 
 | 适用系统 | 直接下载链接 | 启动方式 |
 | :--- | :--- | :--- |
-| **macOS** (Apple Silicon / Intel) | [mayuan-exam-prep-macos-v1.1.0.zip](https://github.com/YSJ862886/mayuan-exam-prep/releases/download/v1.1.0/mayuan-exam-prep-macos-v1.1.0.zip) | 解压后双击 `启动软件_Mac.command`（如遇安全拦截，按住 `Control` 键或右键点「打开」一次即可） |
-| **Windows** (Win10 / Win11) | [mayuan-exam-prep-windows-v1.1.0.zip](https://github.com/YSJ862886/mayuan-exam-prep/releases/download/v1.1.0/mayuan-exam-prep-windows-v1.1.0.zip) | 解压后双击 `启动软件_Windows.bat`（无 Python 时会自动用默认浏览器打开 `dist\index.html`） |
-| **Linux** (Ubuntu / Debian / Arch 等) | [mayuan-exam-prep-linux-v1.1.0.tar.gz](https://github.com/YSJ862886/mayuan-exam-prep/releases/download/v1.1.0/mayuan-exam-prep-linux-v1.1.0.tar.gz) | 解压后执行 `./start.sh` |
-| **全平台免解压单文件**（含手机 / 平板） | [mayuan-exam-prep-offline-singlefile-v1.1.0.html](https://github.com/YSJ862886/mayuan-exam-prep/releases/download/v1.1.0/mayuan-exam-prep-offline-singlefile-v1.1.0.html) | 下载后直接用任意现代浏览器打开即可离线刷题 |
+| **macOS** (Apple Silicon / Intel) | [mayuan-exam-prep-macos-v1.2.0.zip](https://github.com/YSJ862886/mayuan-exam-prep/releases/download/v1.2.0/mayuan-exam-prep-macos-v1.2.0.zip) | 解压后双击 `启动软件_Mac.command`（如遇安全拦截，按住 `Control` 键或右键点「打开」一次即可） |
+| **Windows** (Win10 / Win11) | [mayuan-exam-prep-windows-v1.2.0.zip](https://github.com/YSJ862886/mayuan-exam-prep/releases/download/v1.2.0/mayuan-exam-prep-windows-v1.2.0.zip) | 解压后双击 `启动软件_Windows.bat`（无 Python 时会自动用默认浏览器打开 `dist\index.html`） |
+| **Linux** (Ubuntu / Debian / Arch 等) | [mayuan-exam-prep-linux-v1.2.0.tar.gz](https://github.com/YSJ862886/mayuan-exam-prep/releases/download/v1.2.0/mayuan-exam-prep-linux-v1.2.0.tar.gz) | 解压后执行 `./start.sh` |
+| **全平台免解压单文件**（含手机 / 平板） | [mayuan-exam-prep-offline-singlefile-v1.2.0.html](https://github.com/YSJ862886/mayuan-exam-prep/releases/download/v1.2.0/mayuan-exam-prep-offline-singlefile-v1.2.0.html) | 下载后直接用任意现代浏览器打开即可离线刷题 |
 
 ---
 
@@ -55,13 +55,15 @@
 | `1000·章节强化库` | `原始题库/1000.docx` | 0 | 841 | 1 | 842 |
 | **总计（去重后 1,623 题）** | **8 章 22 节** | **57** | **1,440** | **316** | **1,813** |
 
-## 开发者本地构建与重新解析
+## 开发者本地构建与质量校验
 
 ```bash
 # 重新解析 原始题库/*.docx 并校验 1813 题
 .venv/bin/python scripts/parse_docx.py
+python3 -m unittest scripts/test_data_integrity.py
 
-# 本地开发与构建离线单文件
+# 本地开发、质量门禁（ESLint + Vitest + 构建）
 npm install
-npm run build
+npm run check
+npm run format:check
 ```

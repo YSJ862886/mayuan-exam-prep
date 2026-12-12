@@ -1,10 +1,4 @@
-import type {
-  ChapterMeta,
-  NotePoint,
-  Question,
-  QuestionRecord,
-  SectionNote,
-} from '../types';
+import type { ChapterMeta, NotePoint, Question, QuestionRecord, SectionNote } from '../types';
 import { normalizeStemForDedup } from './examGenerator';
 
 const BANK_PRIORITY: Record<string, number> = {
@@ -44,9 +38,7 @@ export function dedupeStudyQuestions(questions: readonly Question[]): Question[]
   const primarySet = new Map<string, Question>();
   for (const entry of chosenByKey.values()) {
     const item =
-      entry.banks.length > 1
-        ? { ...entry.primary, mergedBankNames: entry.banks }
-        : entry.primary;
+      entry.banks.length > 1 ? { ...entry.primary, mergedBankNames: entry.banks } : entry.primary;
     primarySet.set(entry.primary.id, item);
   }
 
@@ -66,11 +58,7 @@ export function searchQuestions(
   keyword: string,
   limit = 60,
 ): Question[] {
-  const terms = keyword
-    .trim()
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean);
+  const terms = keyword.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (terms.length === 0) return [];
 
   const matches: Question[] = [];
@@ -152,7 +140,7 @@ export function computeWeakSections(
 }
 
 function extractBigrams(text: string): Set<string> {
-  const cleaned = text.replace(/[\s（）()，。,.、：:？?！!“”"'{}《》—\-]/g, '');
+  const cleaned = text.replace(/[\s（）()，。,.、：:？?！!“”"'{}《》—-]/g, '');
   const grams = new Set<string>();
   for (let i = 0; i < cleaned.length - 1; i++) {
     grams.add(cleaned.slice(i, i + 2));

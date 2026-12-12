@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ArrowRight, Check, Eye, EyeOff, Lightbulb } from 'lucide-react';
 import type { SectionMeta, SectionNote } from '../types';
 import { parseClozeSegments } from '../utils/notesLoader';
@@ -15,7 +15,21 @@ interface NotesCardProps {
   onStartPractice: () => void;
 }
 
-const CN_NUMERALS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
+const CN_NUMERALS = [
+  '零',
+  '一',
+  '二',
+  '三',
+  '四',
+  '五',
+  '六',
+  '七',
+  '八',
+  '九',
+  '十',
+  '十一',
+  '十二',
+];
 const CN_WATERMARKS = ['零', '壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'];
 
 export const NotesCard: React.FC<NotesCardProps> = ({
@@ -31,11 +45,6 @@ export const NotesCard: React.FC<NotesCardProps> = ({
   const [clozeMode, setClozeMode] = useState(false);
   const [revealedKeys, setRevealedKeys] = useState<Record<string, boolean>>({});
   const [lastPoppedKey, setLastPoppedKey] = useState<string | null>(null);
-
-  useEffect(() => {
-    setRevealedKeys({});
-    setLastPoppedKey(null);
-  }, [section.id]);
 
   const { totalClozes, revealedCount } = useMemo(() => {
     if (!note) return { totalClozes: 0, revealedCount: 0 };
@@ -140,7 +149,9 @@ export const NotesCard: React.FC<NotesCardProps> = ({
               type="button"
               onClick={onStartPractice}
               className={`inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:bg-amber-700 hover:shadow-md dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400 ${
-                allMastered ? 'ring-2 ring-amber-400/80 ring-offset-2 dark:ring-offset-slate-900' : ''
+                allMastered
+                  ? 'ring-2 ring-amber-400/80 ring-offset-2 dark:ring-offset-slate-900'
+                  : ''
               }`}
             >
               <span>开始本节刷题 ({totalQuestions})</span>

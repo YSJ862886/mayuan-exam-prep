@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Brain, Flame, Play, Shuffle, Trash2 } from 'lucide-react';
 import type { BankMeta, ChapterMeta, Question, QuestionRecord, SectionNote } from '../types';
 import { shuffleArray } from '../utils/examGenerator';
@@ -107,10 +107,15 @@ export const ReviewModule: React.FC<ReviewModuleProps> = ({
     [chapters, questions, records],
   );
 
+  const [nowTs, setNowTs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTs(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
+
   const dueEbbinghaus = useMemo(() => {
-    const now = Date.now();
-    return questions.filter((q) => isDueForEbbinghaus(records[q.id], now));
-  }, [questions, records]);
+    return questions.filter((q) => isDueForEbbinghaus(records[q.id], nowTs));
+  }, [questions, records, nowTs]);
 
   const multiPool = useMemo(() => {
     return questions.filter((q) => {
@@ -144,7 +149,10 @@ export const ReviewModule: React.FC<ReviewModuleProps> = ({
           onCelebrate={onCelebrate}
           onRecordAnswer={onRecordAnswer}
           onToggleBookmark={onToggleBookmark}
-          onExit={() => setDrillSession(null)}
+          onExit={() => {
+            setDrillSession(null);
+            setNowTs(Date.now());
+          }}
         />
       </div>
     );
@@ -207,7 +215,10 @@ export const ReviewModule: React.FC<ReviewModuleProps> = ({
                         title: `薄弱小节突击 · ${ws.sectionTitle}`,
                         wrongBookMode: true,
                         source: 'wrong_book',
-                        questions: pool.length > 0 ? pool : questions.filter((q) => q.sectionId === ws.sectionId),
+                        questions:
+                          pool.length > 0
+                            ? pool
+                            : questions.filter((q) => q.sectionId === ws.sectionId),
                       });
                     }}
                     className="rounded-full border border-amber-500/30 bg-amber-50/75 px-2.5 py-1 text-[11px] font-medium text-amber-950 transition hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-200"

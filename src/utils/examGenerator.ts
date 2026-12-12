@@ -88,7 +88,9 @@ const BANK_PRIORITY: Record<string, number> = {
 
 export function selectMockPool(questions: readonly Question[], source: MockExamSource): Question[] {
   if (source === '1jikao' || source === '103') {
-    return questions.filter((q) => q.bankId === source && (q.type === 'single' || q.type === 'multiple'));
+    return questions.filter(
+      (q) => q.bankId === source && (q.type === 'single' || q.type === 'multiple'),
+    );
   }
 
   // Merge all 3 banks (single + multiple) and deduplicate by normalized stem + type
@@ -235,7 +237,10 @@ export function gradeMultipleChoice(
   };
 }
 
-export function isSingleCorrect(selectedKey: string | undefined, answerKeys: readonly string[]): boolean {
+export function isSingleCorrect(
+  selectedKey: string | undefined,
+  answerKeys: readonly string[],
+): boolean {
   if (!selectedKey || answerKeys.length !== 1) return false;
   return selectedKey === answerKeys[0];
 }

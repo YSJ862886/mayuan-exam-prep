@@ -1,30 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AlertTriangle,
-  ArrowLeft,
-  ArrowRight,
-  BookOpen,
-  Bookmark,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Flame,
-  Info,
-  RotateCcw,
-  Timer,
-  XCircle,
-  Zap,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bookmark, Flame, Timer, Zap } from 'lucide-react';
+import { usePaceTimer } from '../hooks/usePaceTimer';
+import { useSwipeNavigation } from '../hooks/useSwipeNavigation';
 import type { AnswerSource, Question, QuestionRecord, SectionNote } from '../types';
 import {
   SINGLE_PACE_LIMIT_SECONDS,
   gradeMultipleChoice,
   isSingleCorrect,
 } from '../utils/examGenerator';
-import { parseClozeSegments } from '../utils/notesLoader';
-import { findRelevantNotePoints } from '../utils/questionUtils';
 import { playCorrectSound, playMilestoneSound, playWrongSound } from '../utils/sound';
-import { CircularProgress } from './CircularProgress';
+import { type GradedState, PracticeFeedback } from './practice/PracticeFeedback';
+import { PracticeMobileBar } from './practice/PracticeMobileBar';
+import { PracticeSummary } from './practice/PracticeSummary';
 
 interface PracticeViewProps {
   title: string;
@@ -53,14 +40,13 @@ interface PracticeViewProps {
   onExit?: () => void;
 }
 
-interface GradedState {
-  selected: string[];
-  isCorrect: boolean;
-  durationSec: number;
-  removedFromWrongBook?: boolean;
+function getInitialIndex(questions: readonly Question[], initialQuestionId?: string): number {
+  if (!initialQuestionId) return 0;
+  const found = questions.findIndex((q) => q.id === initialQuestionId);
+  return found > 0 ? found : 0;
 }
 
-export const PracticeView: React.FC<PracticeViewProps> = ({
+const PracticeSession: React.FC<PracticeViewProps> = ({
   title,
   questions,
   records,
@@ -79,53 +65,35 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   onToggleBookmark,
   onExit,
 }) => {
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [resumedBannerIdx, setResumedBannerIdx] = useState<number | null>(null);
-  const [draftMulti, setDraftMulti] = useState<string[]>([]);
+  const initialIdx = getInitialIndex(questions, initialQuestionId);
+  const [currentIndex, setCurrentIndex] = useState(initialIdx);
+  const [resumedBannerIdx, setResumedBannerIdx] = useState<number | null>(
+    initialIdx > 0 ? initialIdx : null,
+  );
+  const [draftMultiById, setDraftMultiById] = useState<Record<string, string[]>>({});
   const [gradedMap, setGradedMap] = useState<Record<string, GradedState>>({});
-  const [elapsedSec, setElapsedSec] = useState(0);
   const [showNavGrid, setShowNavGrid] = useState(false);
-  const [showNoteDrawer, setShowNoteDrawer] = useState(false);
   const [finished, setFinished] = useState(false);
   const [combo, setCombo] = useState(0);
   const [floatBadge, setFloatBadge] = useState<{ id: number; text: string } | null>(null);
 
   const autoAdvanceTimerRef = useRef<number | null>(null);
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const currentQuestion = questions[currentIndex];
   const currentGraded = currentQuestion ? gradedMap[currentQuestion.id] : undefined;
+  const draftMulti = useMemo(
+    () => (currentQuestion ? (draftMultiById[currentQuestion.id] ?? []) : []),
+    [currentQuestion, draftMultiById],
+  );
 
-  const batchSignature = useMemo(() => questions.map((q) => q.id).join(','), [questions]);
-
-  useEffect(() => {
-    if (autoAdvanceTimerRef.current !== null) {
-      window.clearTimeout(autoAdvanceTimerRef.current);
-      autoAdvanceTimerRef.current = null;
-    }
-    let startIdx = 0;
-    if (initialQuestionId) {
-      const found = questions.findIndex((q) => q.id === initialQuestionId);
-      if (found > 0) startIdx = found;
-    }
-    setCurrentIndex(startIdx);
-    setResumedBannerIdx(startIdx > 0 ? startIdx : null);
-    setDraftMulti([]);
-    setGradedMap({});
-    setElapsedSec(0);
-    setShowNoteDrawer(false);
-    setFinished(false);
-    setCombo(0);
-    setFloatBadge(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [batchSignature]);
+  const activeTimerKey = !currentQuestion || currentGraded || finished ? null : currentQuestion.id;
+  const elapsedSec = usePaceTimer(activeTimerKey);
 
   useEffect(() => {
     if (currentQuestion && onIndexChange) {
       onIndexChange(currentQuestion.id);
     }
-    setShowNoteDrawer(false);
-  }, [currentQuestion?.id, onIndexChange]);
+  }, [currentQuestion, onIndexChange]);
 
   useEffect(() => {
     return () => {
@@ -135,26 +103,15 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
     };
   }, []);
 
-  useEffect(() => {
-    if (!currentQuestion || currentGraded || finished) return;
-    setElapsedSec(0);
-    const id = window.setInterval(() => {
-      setElapsedSec((prev) => prev + 1);
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [currentQuestion?.id, currentGraded, finished]);
-
-  useEffect(() => {
-    if (!currentQuestion) return;
-    const g = gradedMap[currentQuestion.id];
-    setDraftMulti(g ? g.selected : []);
-  }, [currentIndex, currentQuestion, gradedMap]);
-
-  const goNext = useCallback(() => {
+  const clearAutoAdvance = () => {
     if (autoAdvanceTimerRef.current !== null) {
       window.clearTimeout(autoAdvanceTimerRef.current);
       autoAdvanceTimerRef.current = null;
     }
+  };
+
+  const goNext = useCallback(() => {
+    clearAutoAdvance();
     setResumedBannerIdx(null);
     if (currentIndex < questions.length - 1) {
       setCurrentIndex((i) => i + 1);
@@ -171,15 +128,19 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   }, [currentIndex, questions.length, gradedMap, soundEnabled, onCelebrate]);
 
   const goPrev = useCallback(() => {
-    if (autoAdvanceTimerRef.current !== null) {
-      window.clearTimeout(autoAdvanceTimerRef.current);
-      autoAdvanceTimerRef.current = null;
-    }
+    clearAutoAdvance();
     setResumedBannerIdx(null);
     if (currentIndex > 0) {
       setCurrentIndex((i) => i - 1);
     }
   }, [currentIndex]);
+
+  const { onTouchStart, onTouchEnd } = useSwipeNavigation({
+    canGoPrev: currentIndex > 0,
+    canGoNext: currentIndex < questions.length - 1,
+    onPrev: goPrev,
+    onNext: goNext,
+  });
 
   const handleGradeFeedback = useCallback(
     (isCorrect: boolean, removedFromWrongBook: boolean, canAutoAdvance: boolean) => {
@@ -237,9 +198,14 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   const toggleMultiOption = useCallback(
     (optionKey: string) => {
       if (!currentQuestion || currentQuestion.type !== 'multiple' || currentGraded) return;
-      setDraftMulti((prev) =>
-        prev.includes(optionKey) ? prev.filter((k) => k !== optionKey) : [...prev, optionKey].sort(),
-      );
+      const qid = currentQuestion.id;
+      setDraftMultiById((prev) => {
+        const cur = prev[qid] ?? [];
+        const next = cur.includes(optionKey)
+          ? cur.filter((k) => k !== optionKey)
+          : [...cur, optionKey].sort();
+        return { ...prev, [qid]: next };
+      });
     },
     [currentQuestion, currentGraded],
   );
@@ -333,138 +299,46 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
     onToggleBookmark,
   ]);
 
-  const sectionNote = currentQuestion && notesMap ? notesMap[currentQuestion.sectionId] : undefined;
-  const relevantPoints = useMemo(() => {
-    if (!currentQuestion || !sectionNote) return [];
-    return findRelevantNotePoints(currentQuestion, sectionNote);
-  }, [currentQuestion, sectionNote]);
-
-  if (questions.length === 0) {
-    return (
-      <div className="card-elevated animate-enter rounded-2xl border bg-[#FCFAF5] p-8 text-center dark:bg-slate-900">
-        <p className="text-sm text-slate-500 dark:text-slate-400">当前筛选下没有题目。</p>
-        {onExit && (
-          <button
-            type="button"
-            onClick={onExit}
-            className="mt-4 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
-          >
-            {exitLabel}
-          </button>
-        )}
-      </div>
-    );
-  }
-
   const gradedValues = Object.values(gradedMap);
   const doneCount = gradedValues.length;
   const correctCount = gradedValues.filter((g) => g.isCorrect).length;
   const graduatedCount = gradedValues.filter((g) => g.removedFromWrongBook).length;
 
   if (finished) {
-    const accuracy = doneCount > 0 ? Math.round((correctCount / doneCount) * 100) : 0;
     const avgSec =
       doneCount > 0
         ? (gradedValues.reduce((s, g) => s + g.durationSec, 0) / doneCount).toFixed(1)
         : '0.0';
-
-    const headline =
-      accuracy >= 90
-        ? '状态极佳！这节稳稳拿下'
-        : accuracy >= 75
-          ? '表现不错！错题已自动收录巩固'
-          : '完成本轮！重刷一遍错题效果更好';
-
     return (
-      <div className="card-elevated animate-enter rounded-2xl border bg-[#FCFAF5] p-8 text-center dark:bg-slate-900">
-        <div className="flex justify-center">
-          <CircularProgress
-            size={88}
-            strokeWidth={7}
-            percent={accuracy}
-            colorClass={accuracy >= 80 ? 'stroke-emerald-500' : 'stroke-amber-500'}
-          >
-            <span className="font-serif-cn text-lg font-bold text-slate-900 dark:text-slate-100">
-              {accuracy}%
-            </span>
-          </CircularProgress>
-        </div>
-
-        <h3 className="font-serif-cn mt-4 text-xl font-bold text-slate-900 dark:text-slate-100">
-          {headline}
-        </h3>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{title}</p>
-
-        <div className="mx-auto mt-5 grid max-w-md grid-cols-3 gap-3">
-          <div className="rounded-xl bg-white/80 p-3 dark:bg-slate-800">
-            <div className="text-xs text-slate-500">答对题数</div>
-            <div className="font-serif-cn mt-1 text-lg font-bold text-emerald-600 dark:text-emerald-400">
-              {correctCount}/{doneCount}
-            </div>
-          </div>
-          <div className="rounded-xl bg-white/80 p-3 dark:bg-slate-800">
-            <div className="text-xs text-slate-500">均题耗时</div>
-            <div className="font-serif-cn mt-1 text-lg font-bold">{avgSec}s</div>
-          </div>
-          <div className="rounded-xl bg-white/80 p-3 dark:bg-slate-800">
-            <div className="text-xs text-slate-500">
-              {wrongBookMode ? '已移出错题' : '最高连击'}
-            </div>
-            <div className="font-serif-cn mt-1 text-lg font-bold text-amber-600 dark:text-amber-400">
-              {wrongBookMode ? graduatedCount : `${combo} 连击`}
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-6 flex flex-wrap justify-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              setFinished(false);
-              setGradedMap({});
-              setDraftMulti([]);
-              setCombo(0);
-              setCurrentIndex(0);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>再刷一遍</span>
-          </button>
-          {onNextSection && (
-            <button
-              type="button"
-              onClick={onNextSection}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-700 dark:bg-amber-500 dark:text-slate-950"
-            >
-              <span>{nextSectionLabel || '进入下一节'}</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
-          )}
-          {onExit && (
-            <button
-              type="button"
-              onClick={onExit}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200"
-            >
-              {exitLabel}
-            </button>
-          )}
-        </div>
-      </div>
+      <PracticeSummary
+        title={title}
+        doneCount={doneCount}
+        correctCount={correctCount}
+        graduatedCount={graduatedCount}
+        avgSec={avgSec}
+        combo={combo}
+        wrongBookMode={wrongBookMode}
+        exitLabel={exitLabel}
+        onRestart={() => {
+          setFinished(false);
+          setGradedMap({});
+          setDraftMultiById({});
+          setCombo(0);
+          setCurrentIndex(0);
+        }}
+        onNextSection={onNextSection}
+        nextSectionLabel={nextSectionLabel}
+        onExit={onExit}
+      />
     );
   }
 
   const qRec = records[currentQuestion.id];
   const isBookmarked = qRec?.bookmarked ?? false;
-  const multiResult =
-    currentGraded && currentQuestion.type === 'multiple'
-      ? gradeMultipleChoice(currentGraded.selected, currentQuestion.answer)
-      : null;
-
   const isJudge = currentQuestion.type === 'judge';
   const isSingle = currentQuestion.type === 'single';
   const isInstant = isSingle || isJudge;
+  const sectionNote = notesMap ? notesMap[currentQuestion.sectionId] : undefined;
 
   const paceColor =
     elapsedSec > SINGLE_PACE_LIMIT_SECONDS
@@ -473,37 +347,15 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
         ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
         : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300';
 
-  const formatSelectedDisplay = (keys: string[]) => {
-    if (isJudge) return keys[0] === 'T' ? '对' : keys[0] === 'F' ? '错' : keys.join('');
-    return keys.join('');
-  };
-
-  const optionTextByKey = new Map(currentQuestion.options.map((o) => [o.key, o.text]));
   const sourceLabel =
     currentQuestion.mergedBankNames && currentQuestion.mergedBankNames.length > 1
       ? currentQuestion.mergedBankNames.join(' · ')
       : currentQuestion.bankName;
 
-  const handleTouchStart = (e: React.TouchEvent) => {
-    if (e.touches.length !== 1) return;
-    touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-  };
-
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    if (!touchStartRef.current || e.changedTouches.length !== 1) return;
-    const dx = e.changedTouches[0].clientX - touchStartRef.current.x;
-    const dy = e.changedTouches[0].clientY - touchStartRef.current.y;
-    touchStartRef.current = null;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-      if (dx < 0 && currentIndex < questions.length - 1) goNext();
-      else if (dx > 0 && currentIndex > 0) goPrev();
-    }
-  };
-
   return (
     <div
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
       className="card-elevated animate-enter relative rounded-2xl border bg-[#FCFAF5] pb-14 sm:pb-0 dark:bg-slate-900"
     >
       {/* Compact Top Bar */}
@@ -578,6 +430,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
             type="button"
             onClick={() => onToggleBookmark(currentQuestion.id)}
             title="收藏本题 (S)"
+            aria-label="收藏本题"
             className={`rounded-lg p-1.5 transition ${
               isBookmarked
                 ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300'
@@ -738,7 +591,9 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
                 <div className="flex items-center gap-2">
                   {statusTag}
                   {!currentGraded && (
-                    <span className="hidden text-[11px] text-slate-400 sm:inline">{optIdx + 1}</span>
+                    <span className="hidden text-[11px] text-slate-400 sm:inline">
+                      {optIdx + 1}
+                    </span>
                   )}
                 </div>
               </button>
@@ -765,149 +620,18 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
 
         {/* Crisp Feedback + Knowledge Point Closure */}
         {currentGraded && (
-          <div
-            className={`animate-enter mt-5 rounded-xl border px-4 py-3 text-xs ${
-              currentGraded.isCorrect
-                ? 'border-emerald-300 bg-emerald-50/75 text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-200'
-                : 'border-rose-300 bg-rose-50/75 text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200'
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-sm font-bold">
-                {currentGraded.isCorrect ? (
-                  <>
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                    <span>回答正确</span>
-                  </>
-                ) : (
-                  <>
-                    {multiResult?.status === 'missed' ? (
-                      <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                    ) : (
-                      <XCircle className="h-4 w-4 text-rose-600 dark:text-rose-400" />
-                    )}
-                    <span>
-                      {isInstant
-                        ? '回答错误'
-                        : multiResult?.status === 'missed'
-                          ? `漏选（少选 ${multiResult.missingKeys.join('、')}）`
-                          : multiResult?.status === 'missed_and_wrong'
-                            ? `错选 ${multiResult.wrongKeys.join('、')} 且漏选 ${multiResult.missingKeys.join('、')}`
-                            : `错选（多选 ${multiResult?.wrongKeys.join('、')}）`}
-                    </span>
-                  </>
-                )}
-              </div>
-              <div className="font-semibold">
-                参考答案：<span className="font-mono text-sm">{currentQuestion.answerStr}</span>
-                <span className="ml-3 opacity-80">
-                  已选：{formatSelectedDisplay(currentGraded.selected)}
-                </span>
-              </div>
-            </div>
-
-            {/* Multiple-choice distractor / missed option text breakdown */}
-            {multiResult && !multiResult.isCorrect && (
-              <div className="mt-2 space-y-1 border-t border-current/10 pt-2 leading-relaxed">
-                {multiResult.missingKeys.length > 0 && (
-                  <p>
-                    <strong className="text-amber-800 dark:text-amber-300">漏选应选：</strong>
-                    {multiResult.missingKeys
-                      .map((k) => `${k}.${optionTextByKey.get(k) ?? ''}`)
-                      .join('；')}
-                  </p>
-                )}
-                {multiResult.wrongKeys.length > 0 && (
-                  <p>
-                    <strong className="text-rose-700 dark:text-rose-300">误选排除：</strong>
-                    {multiResult.wrongKeys
-                      .map((k) => `${k}.${optionTextByKey.get(k) ?? ''}`)
-                      .join('；')}
-                  </p>
-                )}
-              </div>
-            )}
-
-            {currentQuestion.explanation && (
-              <div className="mt-2 flex items-start gap-1.5 border-t border-current/10 pt-2 opacity-90">
-                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>原题说明：{currentQuestion.explanation}</span>
-              </div>
-            )}
-
-            {currentQuestion.answerNote && (
-              <div className="mt-1.5 flex items-start gap-1.5 opacity-90">
-                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>{currentQuestion.answerNote}</span>
-              </div>
-            )}
-
-            {currentGraded.removedFromWrongBook && (
-              <div className="mt-2 font-semibold text-emerald-700 dark:text-emerald-300">
-                🎉 连续答对 2 次，本题已自动移出错题本！
-              </div>
-            )}
-
-            {/* Knowledge Point Closure Drawer Trigger */}
-            {relevantPoints.length > 0 && (
-              <div className="mt-2.5 border-t border-current/10 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowNoteDrawer((v) => !v)}
-                  className="inline-flex items-center gap-1 font-semibold text-amber-800 hover:underline dark:text-amber-300"
-                >
-                  <BookOpen className="h-3.5 w-3.5" />
-                  <span>
-                    {showNoteDrawer ? '收起本节对应背诵点' : '查看本节对应背诵点（巩固考点）'}
-                  </span>
-                  {showNoteDrawer ? (
-                    <ChevronUp className="h-3.5 w-3.5" />
-                  ) : (
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  )}
-                </button>
-
-                {showNoteDrawer && (
-                  <div className="animate-enter mt-2.5 space-y-2 rounded-lg border border-amber-500/20 bg-white/90 p-3 text-slate-800 dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-200">
-                    {relevantPoints.slice(0, 2).map((pt) => (
-                      <div key={pt.id}>
-                        <div className="font-serif-cn font-bold text-slate-900 dark:text-slate-100">
-                          {pt.heading}
-                        </div>
-                        <p className="mt-0.5 leading-6">
-                          {parseClozeSegments(pt.id, pt.content).map((seg) =>
-                            seg.type === 'text' ? (
-                              <React.Fragment key={seg.key}>{seg.value}</React.Fragment>
-                            ) : (
-                              <span
-                                key={seg.key}
-                                className="mx-0.5 rounded bg-amber-100/90 px-1 font-semibold text-amber-950 dark:bg-amber-500/20 dark:text-amber-200"
-                              >
-                                {seg.value}
-                              </span>
-                            ),
-                          )}
-                        </p>
-                      </div>
-                    ))}
-                    {sectionNote?.mnemonics && sectionNote.mnemonics.length > 0 && (
-                      <div className="border-l-2 border-cinnabar-500 pl-2.5 text-[11px] text-cinnabar-700 dark:text-cinnabar-300">
-                        速记：{sectionNote.mnemonics[0]}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+          <PracticeFeedback
+            key={currentQuestion.id}
+            question={currentQuestion}
+            graded={currentGraded}
+            sectionNote={sectionNote}
+          />
         )}
       </div>
 
       {/* Desktop Footer */}
       <div className="hidden items-center justify-between border-t border-amber-500/15 px-5 py-3 sm:flex dark:border-slate-800">
-        <span className="text-[11px] text-slate-400">
-          1-5 选 · Enter 提交/下一题 · ←/→ 切题
-        </span>
+        <span className="text-[11px] text-slate-400">1-5 选 · Enter 提交/下一题 · ←/→ 切题</span>
         <div className="ml-auto flex items-center gap-2">
           <button
             type="button"
@@ -929,37 +653,40 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
         </div>
       </div>
 
-      {/* Mobile Sticky Thumb Bar */}
-      <div className="fixed inset-x-0 bottom-0 z-20 flex items-center gap-2 border-t border-amber-500/20 bg-[#F4EEE2]/95 px-4 py-2.5 backdrop-blur-md sm:hidden dark:border-slate-800 dark:bg-[#12100E]/95">
-        <button
-          type="button"
-          disabled={currentIndex === 0}
-          onClick={goPrev}
-          className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-slate-300 bg-white py-2.5 text-xs font-semibold text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          <span>上一题</span>
-        </button>
-        {!isInstant && !currentGraded ? (
+      <PracticeMobileBar
+        isFirst={currentIndex === 0}
+        isLast={currentIndex === questions.length - 1}
+        isInstant={isInstant}
+        isGraded={Boolean(currentGraded)}
+        draftCount={draftMulti.length}
+        onPrev={goPrev}
+        onNext={goNext}
+        onSubmitMulti={submitMulti}
+      />
+    </div>
+  );
+};
+
+export const PracticeView: React.FC<PracticeViewProps> = (props) => {
+  const { questions, exitLabel = '返回', onExit } = props;
+  const batchSignature = useMemo(() => questions.map((q) => q.id).join(','), [questions]);
+
+  if (questions.length === 0) {
+    return (
+      <div className="card-elevated animate-enter rounded-2xl border bg-[#FCFAF5] p-8 text-center dark:bg-slate-900">
+        <p className="text-sm text-slate-500 dark:text-slate-400">当前筛选下没有题目。</p>
+        {onExit && (
           <button
             type="button"
-            disabled={draftMulti.length === 0}
-            onClick={submitMulti}
-            className="flex-[2] rounded-xl bg-amber-600 py-2.5 text-xs font-bold text-white disabled:opacity-45 dark:bg-amber-500 dark:text-slate-950"
+            onClick={onExit}
+            className="mt-4 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white dark:bg-slate-100 dark:text-slate-900"
           >
-            提交答案 ({draftMulti.length}项)
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={goNext}
-            className="inline-flex flex-[2] items-center justify-center gap-1 rounded-xl bg-[#1C1A17] py-2.5 text-xs font-bold text-white dark:bg-amber-500 dark:text-slate-950"
-          >
-            <span>{currentIndex === questions.length - 1 ? '完成本组' : '下一题'}</span>
-            <ArrowRight className="h-3.5 w-3.5" />
+            {exitLabel}
           </button>
         )}
       </div>
-    </div>
-  );
+    );
+  }
+
+  return <PracticeSession key={batchSignature} {...props} />;
 };

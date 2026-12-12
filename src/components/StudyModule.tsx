@@ -109,13 +109,15 @@ export const StudyModule: React.FC<StudyModuleProps> = ({
     return map;
   }, [orderedSections]);
 
-  const currentInfo =
-    sectionLookup.get(selectedSectionId) ?? { ...orderedSections[0], idx: 0 };
+  const currentInfo = sectionLookup.get(selectedSectionId) ?? { ...orderedSections[0], idx: 0 };
 
   const nextSectionItem =
     currentInfo.idx + 1 < orderedSections.length ? orderedSections[currentInfo.idx + 1] : null;
 
-  const sectionQuestions = questionsBySection.get(currentInfo.section.id) ?? [];
+  const sectionQuestions = useMemo(
+    () => questionsBySection.get(currentInfo.section.id) ?? [],
+    [questionsBySection, currentInfo.section.id],
+  );
 
   const counts = useMemo(() => {
     let unanswered = 0;
@@ -160,9 +162,18 @@ export const StudyModule: React.FC<StudyModuleProps> = ({
         return match.id;
       }
     }
-    const firstUnattempted = practiceQuestions.find((q) => !records[q.id] || records[q.id].attempts === 0);
+    const firstUnattempted = practiceQuestions.find(
+      (q) => !records[q.id] || records[q.id].attempts === 0,
+    );
     return firstUnattempted?.id;
-  }, [filterMode, shuffleOrder, practiceQuestions, sectionCursors, currentInfo.section.id, records]);
+  }, [
+    filterMode,
+    shuffleOrder,
+    practiceQuestions,
+    sectionCursors,
+    currentInfo.section.id,
+    records,
+  ]);
 
   const handleSelectSection = (secId: string) => {
     onSelectSection(secId);
@@ -190,7 +201,9 @@ export const StudyModule: React.FC<StudyModuleProps> = ({
     addFrom(shuffleArray(allQuestions.filter((q) => records[q.id]?.inWrongBook)));
     addFrom(
       shuffleArray(
-        allQuestions.filter((q) => q.bankId === '1jikao' && (!records[q.id] || records[q.id].attempts === 0)),
+        allQuestions.filter(
+          (q) => q.bankId === '1jikao' && (!records[q.id] || records[q.id].attempts === 0),
+        ),
       ),
     );
     addFrom(
@@ -376,6 +389,7 @@ export const StudyModule: React.FC<StudyModuleProps> = ({
 
               {viewMode === 'notes' || sectionQuestions.length === 0 ? (
                 <NotesCard
+                  key={currentInfo.section.id}
                   chapterTitle={currentInfo.chapter.title}
                   section={currentInfo.section}
                   note={notesMap[currentInfo.section.id]}

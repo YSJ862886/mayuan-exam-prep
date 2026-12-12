@@ -53,6 +53,40 @@ export const EBBINGHAUS_STAGE_LABELS = [
   '7 天后',
 ] as const;
 
+export type StorageErrorReason = 'quota' | 'unknown';
+export type StorageErrorListener = (error: { key: string; reason: StorageErrorReason }) => void;
+
+const storageErrorListeners = new Set<StorageErrorListener>();
+
+export function onStorageError(listener: StorageErrorListener): () => void {
+  storageErrorListeners.add(listener);
+  return () => {
+    storageErrorListeners.delete(listener);
+  };
+}
+
+function isQuotaError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { name?: string; code?: number };
+  return (
+    e.name === 'QuotaExceededError' ||
+    e.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    e.code === 22 ||
+    e.code === 1014
+  );
+}
+
+function notifyStorageError(key: string, err: unknown): void {
+  const reason: StorageErrorReason = isQuotaError(err) ? 'quota' : 'unknown';
+  for (const listener of storageErrorListeners) {
+    try {
+      listener({ key, reason });
+    } catch {
+      // Never let a listener break storage callers
+    }
+  }
+}
+
 function safeReadJson<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -63,11 +97,19 @@ function safeReadJson<T>(key: string, fallback: T): T {
   }
 }
 
+function safeSetString(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch (err) {
+    notifyStorageError(key, err);
+  }
+}
+
 function safeWriteJson<T>(key: string, value: T): void {
   try {
     localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Ignore storage quota errors gracefully
+  } catch (err) {
+    notifyStorageError(key, err);
   }
 }
 
@@ -99,7 +141,10 @@ export function loadTheme(): ThemeMode {
   try {
     const stored = localStorage.getItem(STORAGE_KEYS.THEME);
     if (stored === 'dark' || stored === 'light') return stored;
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-color-scheme: dark)').matches
+    ) {
       return 'dark';
     }
   } catch {
@@ -109,11 +154,7 @@ export function loadTheme(): ThemeMode {
 }
 
 export function saveTheme(theme: ThemeMode): void {
-  try {
-    localStorage.setItem(STORAGE_KEYS.THEME, theme);
-  } catch {
-    // ignore
-  }
+  safeSetString(STORAGE_KEYS.THEME, theme);
 }
 
 export function getDefaultExamDate(): string {
@@ -138,11 +179,7 @@ export function loadExamDate(): string {
 }
 
 export function saveExamDate(dateStr: string): void {
-  try {
-    localStorage.setItem(STORAGE_KEYS.EXAM_DATE, dateStr);
-  } catch {
-    // ignore
-  }
+  safeSetString(STORAGE_KEYS.EXAM_DATE, dateStr);
 }
 
 export function loadLastSection(fallback = 'ch0-s1'): string {
@@ -154,11 +191,7 @@ export function loadLastSection(fallback = 'ch0-s1'): string {
 }
 
 export function saveLastSection(sectionId: string): void {
-  try {
-    localStorage.setItem(STORAGE_KEYS.LAST_SECTION, sectionId);
-  } catch {
-    // ignore
-  }
+  safeSetString(STORAGE_KEYS.LAST_SECTION, sectionId);
 }
 
 export function loadActiveBank(fallback: BankFilter = 'all'): BankFilter {
@@ -174,11 +207,7 @@ export function loadActiveBank(fallback: BankFilter = 'all'): BankFilter {
 }
 
 export function saveActiveBank(bank: BankFilter): void {
-  try {
-    localStorage.setItem(STORAGE_KEYS.ACTIVE_BANK, bank);
-  } catch {
-    // ignore
-  }
+  safeSetString(STORAGE_KEYS.ACTIVE_BANK, bank);
 }
 
 export interface RecordAnswerOutcome {
@@ -211,9 +240,7 @@ export function applyAnswerRecord(
   if (isCorrect) {
     const nextConsecutive = (prev?.consecutiveCorrect ?? 0) + 1;
     const prevStage = prev?.ebbinghausStage ?? 0;
-    const nextStage = prev
-      ? Math.min(prevStage + 1, EBBINGHAUS_INTERVALS_MS.length - 1)
-      : 2; // First-try correct jumps straight to 12h interval
+    const nextStage = prev ? Math.min(prevStage + 1, EBBINGHAUS_INTERVALS_MS.length - 1) : 2; // First-try correct jumps straight to 12h interval
     const nextReviewAt = now + EBBINGHAUS_INTERVALS_MS[nextStage];
 
     let nextInWrongBook = wasInWrongBook;
@@ -403,7 +430,8 @@ export function loadDailyStats(now = new Date()): DailyStats {
   const saved = safeReadJson<Partial<DailyStats> | null>(STORAGE_KEYS.DAILY_STATS, null);
   if (!saved) return fallback;
 
-  const dailyGoal = typeof saved.dailyGoal === 'number' && saved.dailyGoal > 0 ? saved.dailyGoal : 30;
+  const dailyGoal =
+    typeof saved.dailyGoal === 'number' && saved.dailyGoal > 0 ? saved.dailyGoal : 30;
   const bestCombo = typeof saved.bestCombo === 'number' ? saved.bestCombo : 0;
   const lastStudyDate = typeof saved.lastStudyDate === 'string' ? saved.lastStudyDate : null;
   const prevStreak = typeof saved.streakDays === 'number' ? saved.streakDays : 0;
@@ -491,11 +519,7 @@ export function loadSoundEnabled(): boolean {
 }
 
 export function saveSoundEnabled(enabled: boolean): void {
-  try {
-    localStorage.setItem(STORAGE_KEYS.SOUND_ENABLED, enabled ? 'true' : 'false');
-  } catch {
-    // ignore
-  }
+  safeSetString(STORAGE_KEYS.SOUND_ENABLED, enabled ? 'true' : 'false');
 }
 
 export function loadDedupeEnabled(): boolean {
@@ -509,11 +533,7 @@ export function loadDedupeEnabled(): boolean {
 }
 
 export function saveDedupeEnabled(enabled: boolean): void {
-  try {
-    localStorage.setItem(STORAGE_KEYS.DEDUPE_ENABLED, enabled ? 'true' : 'false');
-  } catch {
-    // ignore
-  }
+  safeSetString(STORAGE_KEYS.DEDUPE_ENABLED, enabled ? 'true' : 'false');
 }
 
 export function loadAutoAdvance(): boolean {
@@ -525,11 +545,7 @@ export function loadAutoAdvance(): boolean {
 }
 
 export function saveAutoAdvance(enabled: boolean): void {
-  try {
-    localStorage.setItem(STORAGE_KEYS.AUTO_ADVANCE, enabled ? 'true' : 'false');
-  } catch {
-    // ignore
-  }
+  safeSetString(STORAGE_KEYS.AUTO_ADVANCE, enabled ? 'true' : 'false');
 }
 
 export function loadSectionCursors(): Record<string, string> {

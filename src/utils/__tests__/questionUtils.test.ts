@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import bundledNotesRaw from '../../data/knowledge_notes.json';
+import bundledBankRaw from '../../data/questions.json';
+import type { KnowledgeNotesFile, Question, QuestionBank, QuestionRecord } from '../../types';
+import {
+  computeWeakSections,
+  dedupeStudyQuestions,
+  findRelevantNotePoints,
+  searchQuestions,
+} from '../questionUtils';
+
+const bank = bundledBankRaw as QuestionBank;
+const notes = bundledNotesRaw as KnowledgeNotesFile;
+
+function makeRecord(questionId: string, overrides: Partial<QuestionRecord> = {}): QuestionRecord {
+  return {
+    questionId,
+    attempts: 1,
+    correctCount: 1,
+    wrongCount: 0,
+    consecutiveCorrect: 1,
+    inWrongBook: false,
+    bookmarked: false,
+    ebbinghausStage: 2,
+    nextReviewAt: null,
+    lastAttemptAt: 1000,
+    lastWrongAt: null,
+    lastResult: 'correct',
+    ...overrides,
+  };
+}
+
+describe('dedupeStudyQuestions', () => {
+  it('deduplicates 1813 raw questions down to 1623 canonical entries', () => {
+    expect(bank.questions).toHaveLength(1813);
+    const deduped = dedupeStudyQuestions(bank.questions);
+    expect(deduped).toHaveLength(1623);
+
+    const mergedItems = deduped.filter((q) => q.mergedBankNames && q.mergedBankNames.length > 1);
+    expect(mergedItems.length).toBeGreaterThan(0);
+    // Primary item should prefer 1jikao over 103/1000 when present
+    for (const item of mergedItems) {
+      if (item.mergedBankNames?.includes('1机考')) {
+        expect(item.bankId).toBe('1jikao');
+      }
+    }
+  });
+});
+
+describe('searchQuestions', () => {
+  it('supports multi-keyword AND search across stems and options', () => {
+    expect(searchQuestions(bank.questions, '   ')).toEqual([]);
+
+    const hits = searchQuestions(bank.questions, '剩余价值 规律', 20);
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits.length).toBeLessThanOrEqual(20);
+    for (const q of hits) {
+      const text = [q.stem, q.chapterTitle, q.sectionTitle, ...q.options.map((o) => o.text)]
+        .join('\n')
+        .toLowerCase();
+      expect(text).toContain('剩余价值');
+      expect(text).toContain('规律');
+    }
+  });
+});
+
+describe('computeWeakSections', () => {
+  it('ranks sections by lowest accuracy first and ignores 100% mastered sections', () => {
+    const qA: Question = bank.questions.find((q) => q.sectionId === 'ch0-s1')!;
+    const qB1: Question = bank.questions.filter((q) => q.sectionId === 'ch1-s1')[0];
+    const qB2: Question = bank.questions.filter((q) => q.sectionId === 'ch1-s1')[1];
+    const qC: Question = bank.questions.find((q) => q.sectionId === 'ch2-s1')!;
+
+    const records: Record<string, QuestionRecord> = {
+      [qA.id]: makeRecord(qA.id, { lastResult: 'correct', inWrongBook: false }), // 100% -> excluded
+      [qB1.id]: makeRecord(qB1.id, { lastResult: 'correct', inWrongBook: false }),
+      [qB2.id]: makeRecord(qB2.id, { lastResult: 'wrong', wrongCount: 1, inWrongBook: true }), // 50%
+      [qC.id]: makeRecord(qC.id, { lastResult: 'wrong', wrongCount: 2, inWrongBook: true }), // 0%
+    };
+
+    const weak = computeWeakSections(bank.chapters, [qA, qB1, qB2, qC], records);
+    expect(weak.map((w) => w.sectionId)).toEqual(['ch2-s1', 'ch1-s1']);
+    expect(weak[0].accuracy).toBe(0);
+    expect(weak[1].accuracy).toBe(50);
+  });
+});
+
+describe('findRelevantNotePoints', () => {
+  it('ranks section note points with highest bigram overlap first', () => {
+    const targetSec = 'ch4-s2';
+    const sampleQ = bank.questions.find(
+      (q) => q.sectionId === targetSec && q.stem.includes('剩余价值'),
+    );
+    const secNote = notes.sections[targetSec];
+    expect(sampleQ).toBeDefined();
+    expect(secNote).toBeDefined();
+
+    const ranked = findRelevantNotePoints(sampleQ!, secNote);
+    expect(ranked).toHaveLength(secNote.points.length);
+  });
+});

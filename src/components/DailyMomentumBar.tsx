@@ -40,7 +40,9 @@ export const DailyMomentumBar: React.FC<DailyMomentumBarProps> = ({
             size={48}
             strokeWidth={4.5}
             percent={pct}
-            colorClass={goalDone ? 'stroke-emerald-600 dark:stroke-emerald-500' : 'stroke-amber-500'}
+            colorClass={
+              goalDone ? 'stroke-emerald-600 dark:stroke-emerald-500' : 'stroke-amber-500'
+            }
             trackClass="stroke-slate-200 dark:stroke-slate-800"
           >
             <span className="font-serif-cn text-[11px] font-bold tabular-nums text-slate-900 dark:text-slate-100">

@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Download, FileUp, RotateCcw, Trash2, X } from 'lucide-react';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import type {
   BackupPayload,
   ChapterMeta,
@@ -28,6 +29,8 @@ interface BackupModalProps {
   onNotify: (msg: string) => void;
 }
 
+const DEFAULT_NOTE_TEMPLATE = '## 核心考点\n在此输入背诵内容，用 {{关键词}} 标记挖空词。\n';
+
 function sectionNoteToMarkdown(note: SectionNote): string {
   const lines: string[] = [`# ${note.title}`, '', `> 导语：${note.overview}`, ''];
   for (const pt of note.points) {
@@ -41,8 +44,12 @@ function sectionNoteToMarkdown(note: SectionNote): string {
   return lines.join('\n');
 }
 
-export const BackupModal: React.FC<BackupModalProps> = ({
-  open,
+function getMarkdownForSection(notesMap: Record<string, SectionNote>, sectionId: string): string {
+  const note = notesMap[sectionId];
+  return note ? sectionNoteToMarkdown(note) : DEFAULT_NOTE_TEMPLATE;
+}
+
+const BackupModalInner: React.FC<Omit<BackupModalProps, 'open'>> = ({
   initialSectionId,
   chapters,
   notesMap,
@@ -58,34 +65,25 @@ export const BackupModal: React.FC<BackupModalProps> = ({
   onResetAllProgress,
   onNotify,
 }) => {
+  const initialSec = initialSectionId || 'ch0-s1';
   const [tab, setTab] = useState<'backup' | 'notes'>(initialSectionId ? 'notes' : 'backup');
-  const [selectedSecId, setSelectedSecId] = useState<string>(initialSectionId || 'ch0-s1');
-  const [markdownText, setMarkdownText] = useState('');
+  const [selectedSecId, setSelectedSecId] = useState<string>(initialSec);
+  const [markdownText, setMarkdownText] = useState<string>(() =>
+    getMarkdownForSection(notesMap, initialSec),
+  );
   const [confirmResetProgress, setConfirmResetProgress] = useState(false);
+
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(true, dialogRef, onClose);
 
   const allSections = chapters.flatMap((ch) =>
     ch.sections.map((sec) => ({ ...sec, chapterTitle: ch.title })),
   );
 
-  useEffect(() => {
-    if (!open) return;
-    if (initialSectionId) {
-      setTab('notes');
-      setSelectedSecId(initialSectionId);
-    }
-    setConfirmResetProgress(false);
-  }, [open, initialSectionId]);
-
-  useEffect(() => {
-    const note = notesMap[selectedSecId];
-    if (note) {
-      setMarkdownText(sectionNoteToMarkdown(note));
-    } else {
-      setMarkdownText('## 核心考点\n在此输入背诵内容，用 {{关键词}} 标记挖空词。\n');
-    }
-  }, [selectedSecId, notesMap]);
-
-  if (!open) return null;
+  const handleSelectSection = (secId: string) => {
+    setSelectedSecId(secId);
+    setMarkdownText(getMarkdownForSection(notesMap, secId));
+  };
 
   const handleExportProgress = () => {
     const payload = buildBackupPayload({
@@ -140,6 +138,9 @@ export const BackupModal: React.FC<BackupModalProps> = ({
           throw new Error('JSON 缺少 sections 字段');
         }
         onImportNotesJson(json.sections);
+        if (json.sections[selectedSecId]) {
+          setMarkdownText(sectionNoteToMarkdown(json.sections[selectedSecId]));
+        }
         onNotify(`已导入 ${Object.keys(json.sections).length} 个小节的知识点笔记`);
       }
     } catch (err) {
@@ -159,8 +160,19 @@ export const BackupModal: React.FC<BackupModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-      <div className="card-elevated animate-enter flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border bg-[#FCFAF5] shadow-xl dark:border-slate-700 dark:bg-slate-900">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+      onClick={onClose}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="进度备份与知识点管理"
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+        className="card-elevated animate-enter flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border bg-[#FCFAF5] shadow-xl outline-none dark:border-slate-700 dark:bg-slate-900"
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5">
           <div className="flex items-center gap-2">
@@ -188,13 +200,19 @@ export const BackupModal: React.FC<BackupModalProps> = ({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            <span className="rounded bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+              v{__APP_VERSION__}
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="关闭弹窗"
+              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
         <div className="hairline-gold" />
 
@@ -207,7 +225,8 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                   导出 / 导入学习进度 JSON
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-stone-500 dark:text-slate-400">
-                  所有刷题记录、错题本、艾宾浩斯复习计划、收藏与模考历史默认保存在浏览器 localStorage 中。建议定期导出备份以防清理浏览器缓存丢失数据。
+                  所有刷题记录、错题本、艾宾浩斯复习计划、收藏与模考历史默认保存在浏览器
+                  localStorage 中。建议定期导出备份以防清理浏览器缓存丢失数据。
                 </p>
 
                 <div className="mt-4 flex flex-wrap gap-3">
@@ -276,7 +295,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <select
                   value={selectedSecId}
-                  onChange={(e) => setSelectedSecId(e.target.value)}
+                  onChange={(e) => handleSelectSection(e.target.value)}
                   className="max-w-full rounded-lg border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs text-stone-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 >
                   {allSections.map((s) => (
@@ -312,9 +331,12 @@ export const BackupModal: React.FC<BackupModalProps> = ({
               </div>
 
               <div className="text-[11px] text-stone-500 dark:text-slate-400">
-                语法说明：用 <code className="rounded bg-stone-100 px-1 dark:bg-slate-800">## 标题</code> 分条，用{' '}
-                <code className="rounded bg-stone-100 px-1 dark:bg-slate-800">{'{{关键词}}'}</code> 或{' '}
-                <code className="rounded bg-stone-100 px-1 dark:bg-slate-800">==关键词==</code> 标记挖空词。
+                语法说明：用{' '}
+                <code className="rounded bg-stone-100 px-1 dark:bg-slate-800">## 标题</code>{' '}
+                分条，用{' '}
+                <code className="rounded bg-stone-100 px-1 dark:bg-slate-800">{'{{关键词}}'}</code>{' '}
+                或 <code className="rounded bg-stone-100 px-1 dark:bg-slate-800">==关键词==</code>{' '}
+                标记挖空词。
               </div>
 
               <textarea
@@ -339,4 +361,9 @@ export const BackupModal: React.FC<BackupModalProps> = ({
       </div>
     </div>
   );
+};
+
+export const BackupModal: React.FC<BackupModalProps> = ({ open, ...rest }) => {
+  if (!open) return null;
+  return <BackupModalInner {...rest} />;
 };

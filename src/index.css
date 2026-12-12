@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -37,7 +37,8 @@
   --color-paper: #f4eee2;
   --color-ink: #1c1a17;
 
-  --font-serif-cn: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
+  --font-serif-cn:
+    'Songti SC', 'STSong', 'Noto Serif CJK SC', 'Source Han Serif SC', 'SimSun', serif;
 }
 
 @layer base {
@@ -63,7 +64,9 @@
   body {
     background-color: var(--bg-canvas) !important;
     color: var(--text-primary);
-    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", sans-serif;
+    font-family:
+      -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+      'Noto Sans SC', 'Segoe UI', sans-serif;
     -webkit-font-smoothing: antialiased;
   }
 

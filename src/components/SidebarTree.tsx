@@ -172,9 +172,7 @@ export const SidebarTree: React.FC<SidebarTreeProps> = ({
                             {sec.title}
                           </span>
                           <div className="flex shrink-0 items-center gap-1.5">
-                            {completed && (
-                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-                            )}
+                            {completed && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />}
                             {st.wrongCount > 0 && (
                               <span
                                 title={`错题 ${st.wrongCount} 道`}
